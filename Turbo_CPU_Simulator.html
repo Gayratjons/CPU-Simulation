@@ -1,0 +1,1634 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Turbo CPU Signal Flow</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Carlito:wght@400;700&family=JetBrains+Mono:wght@500;700&display=swap">
+<style>
+/* Layout: one main view. A slim header with the three showcase modes, the Main-tab schematic on a
+   CircuitVerse-style dot grid with the step caption attached under it, then one slim control bar.
+   Status (ticks, clock source) is drawn on the schematic itself. */
+:root{
+  --bg:#F2F4F8; --surface:#FFFFFF; --panel:#EEF2F7;
+  --ink:#1D2733; --ink2:#2B3A55; --muted:#5F6C82; --line:#8E9AAF; --hair:#D6DDE7;
+  --wire:#B1BAC9; --grid:#CFD6E1;
+  --green:#178A4F; --green-soft:#DDF2E6;
+  --red:#E5484D; --red-soft:#FCE3E4;
+  --blue:#3C6FB6; --blue-soft:#E1EAF7;
+  --amber:#E89B2C; --amber-soft:#FCEDD6;
+  --purple:#7C4DCC; --purple-soft:#EDE6FB;
+  --on-accent:#FFFFFF; --disp:#1E2631; --seg-off:#323C4A; --head:#FFFFFF;
+  --font:"Carlito",Calibri,"Segoe UI",system-ui,-apple-system,sans-serif;
+  --mono:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#0D1218; --surface:#151C25; --panel:#1B232E;
+    --ink:#E7ECF3; --ink2:#BCC7D8; --muted:#8C99AD; --line:#5A677E; --hair:#28323F;
+    --wire:#3E495B; --grid:#222B37;
+    --green:#3CC27E; --green-soft:#15352A;
+    --red:#FF6B70; --red-soft:#3B1C20;
+    --blue:#72A0E6; --blue-soft:#1A2B45;
+    --amber:#F2B04F; --amber-soft:#3A2C15;
+    --purple:#AA86F3; --purple-soft:#2A2145;
+    --on-accent:#0B1016; --disp:#07090D; --seg-off:#1F2732; --head:#FFFFFF;
+    color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#0D1218; --surface:#151C25; --panel:#1B232E;
+  --ink:#E7ECF3; --ink2:#BCC7D8; --muted:#8C99AD; --line:#5A677E; --hair:#28323F;
+  --wire:#3E495B; --grid:#222B37;
+  --green:#3CC27E; --green-soft:#15352A;
+  --red:#FF6B70; --red-soft:#3B1C20;
+  --blue:#72A0E6; --blue-soft:#1A2B45;
+  --amber:#F2B04F; --amber-soft:#3A2C15;
+  --purple:#AA86F3; --purple-soft:#2A2145;
+  --on-accent:#0B1016; --disp:#07090D; --seg-off:#1F2732; --head:#FFFFFF;
+  color-scheme:dark;
+}
+
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--font);font-size:15px;line-height:1.4;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-top:12px;padding-bottom:max(14px,env(safe-area-inset-bottom,0px))}
+.app{display:flex;flex-direction:column;gap:10px;max-width:1760px;margin:0 auto}
+button{font:inherit}
+
+/* ---------- header */
+.top{display:flex;align-items:center;gap:10px 18px;flex-wrap:wrap}
+.brand{flex:none}
+.eyebrow{font-weight:700;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--blue)}
+.brand h1{margin:0;font-size:24px;line-height:1.05;font-weight:700}
+.modes{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--surface);min-width:0;max-width:100%;overflow-x:auto;scrollbar-width:none}
+.modes::-webkit-scrollbar{display:none}
+.modes button{border:0;border-right:1px solid var(--hair);background:transparent;color:var(--ink2);padding:9px 15px;font-weight:700;font-size:14.5px;cursor:pointer;white-space:nowrap;min-height:40px}
+.modes button:last-child{border-right:0}
+.modes button:hover{background:var(--panel)}
+.modes button[aria-checked="true"]{background:var(--blue);color:var(--on-accent)}
+.modes button:focus-visible{outline:2px solid var(--blue);outline-offset:-3px}
+.tgl{margin-left:auto;display:inline-flex;align-items:center;gap:8px;font-size:14px;color:var(--ink2);cursor:pointer;white-space:nowrap}
+.tgl input{width:18px;height:18px;accent-color:var(--blue)}
+.progline{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;font-size:14px}
+.h{font-weight:700;font-size:11px;letter-spacing:.07em;color:var(--ink2)}
+#progSub{font-family:var(--mono);font-size:12.5px;color:var(--ink);background:var(--surface);border:1px solid var(--hair);border-radius:6px;padding:3px 8px;max-width:100%;overflow-wrap:anywhere}
+.desc{color:var(--muted);flex:1 1 320px;min-width:0}
+.btn{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);background:var(--surface);color:var(--ink);
+  border-radius:8px;padding:7px 12px;font-weight:700;font-size:14px;cursor:pointer;line-height:1.1}
+.btn:hover{border-color:var(--ink2)}
+.btn.primary{background:var(--blue);border-color:var(--blue);color:var(--on-accent)}
+.btn svg{width:14px;height:14px;fill:currentColor;flex:none}
+.btn.icon{padding:7px 9px}
+.btn.sm{padding:5px 10px;font-size:13px}
+.btn:focus-visible,.speed button:focus-visible,.tick:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+
+/* ---------- board: schematic + caption strip */
+.board{background:var(--surface);border:1px solid var(--hair);border-radius:12px;overflow:hidden;display:flex;flex-direction:column}
+.svgwrap{overflow-x:auto;overflow-y:hidden;-webkit-overflow-scrolling:touch}
+.board svg{display:block;width:100%;height:auto;max-height:calc(100vh - 290px);min-height:300px}
+.narr{display:grid;gap:2px;padding:9px 16px 11px;min-height:112px;align-content:start;border-top:1px solid var(--hair);background:var(--panel)}
+.narr-top{display:flex;justify-content:space-between;gap:12px;align-items:baseline}
+.tag{font-weight:700;font-size:12px;letter-spacing:.07em;text-transform:uppercase;color:var(--blue)}
+.count{font-family:var(--mono);font-size:12px;color:var(--muted);white-space:nowrap}
+.narr h2{margin:0;font-size:20px;line-height:1.2;text-wrap:balance}
+.narr p{margin:0;font-size:15px;max-width:110ch}
+.path{display:flex;flex-wrap:wrap;gap:4px 0;align-items:center;margin-top:4px;min-height:22px}
+.chip{display:inline-flex;align-items:center;gap:5px;font-size:12.5px;font-weight:700;color:var(--ink2);background:var(--surface);
+  border:1px solid var(--hair);border-radius:999px;padding:1px 9px 1px 7px;white-space:nowrap}
+.chip b{width:7px;height:7px;border-radius:50%;background:var(--c)}
+.arr{color:var(--muted);font-size:12px;padding:0 4px}
+
+/* ---------- slim control bar */
+.transport{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px}
+.btns{display:flex;gap:6px;flex-wrap:nowrap}
+.timeline{flex:1 1 280px;min-width:0;display:grid;gap:3px}
+.phases{display:flex;gap:2px;font-size:11px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--muted)}
+.phases span{min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;border-top:2px solid var(--ph);padding-top:2px}
+.ticks{display:flex;gap:2px;height:16px;align-items:flex-end}
+.tick{flex:1 1 0;min-width:0;height:9px;border:0;padding:0;border-radius:2px;background:var(--ph);opacity:.3;cursor:pointer}
+.tick.done{opacity:.7}
+.tick.cur{height:16px;opacity:1;background:var(--ink)}
+.opts{display:flex;gap:8px;align-items:center}
+.speed{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.speed button{border:0;background:var(--surface);color:var(--ink2);padding:6px 9px;font-weight:700;font-size:13px;cursor:pointer}
+.speed button[aria-checked="true"]{background:var(--ink2);color:var(--surface)}
+#bFocus[aria-pressed="true"]{background:var(--panel)}
+.legend{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:12.5px;color:var(--muted)}
+.legend i{display:inline-block;width:18px;height:4px;border-radius:2px;margin-right:6px;vertical-align:middle}
+.foot{margin:0;font-size:12.5px;color:var(--muted);max-width:130ch}
+.keys{font-family:var(--mono);font-size:11.5px}
+
+/* ---------- schematic */
+#cv text{font-family:var(--font)}
+.gdot{fill:var(--grid)}
+#cv .t-wm{font-size:11px;font-weight:700;letter-spacing:.12em;fill:var(--muted)}
+#cv .t-stat{font-size:14px;font-weight:700;fill:var(--ink2);transition:fill .3s}
+#cv .t-stat.auto{fill:var(--purple)}
+#cv .t-stat.halt{fill:var(--red)}
+.net{--c:var(--green);transition:opacity .3s}
+.net.cat-clk{--c:var(--purple)} .net.cat-bus{--c:var(--blue)} .net.cat-halt{--c:var(--red)}
+.w{fill:none;stroke:var(--wire);stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;transition:stroke .2s}
+.net.bus .w{stroke-width:5}
+.net.on .w{stroke:var(--c)}
+.net.chg .w{stroke-width:3}
+.net.bus.chg .w{stroke-width:6}
+.dot{fill:var(--wire);transition:fill .2s}
+.net.on .dot{fill:var(--c)}
+.halo{fill:none;stroke:var(--c);stroke-width:11;stroke-linecap:round;stroke-linejoin:round;opacity:0;transition:opacity .3s;pointer-events:stroke}
+.net.bus .halo{stroke-width:15}
+.net.chg .halo{opacity:.2}
+.net.ctx .halo{opacity:.32;stroke-dasharray:1 6}
+#cv.focus .net:not(.chg):not(.ctx){opacity:.25}
+#cv.focus .el:not(.inv),#cv.focus .vtag:not(.inv){opacity:.32}
+.el,.vtag{transition:opacity .3s}
+.el{--c:var(--green);--cs:var(--green-soft)}
+.el.cat-clk{--c:var(--purple);--cs:var(--purple-soft)}
+.el.cat-halt{--c:var(--red);--cs:var(--red-soft)}
+.blk{fill:var(--panel);stroke:var(--line);stroke-width:1.3;transition:fill .3s,stroke .3s}
+.gate{fill:var(--surface);stroke:var(--ink2);stroke-width:1.5;transition:fill .25s}
+.stub{stroke:var(--ink2);stroke-width:1.5;fill:none}
+.el.on .gate{fill:var(--cs)}
+.pinbox{fill:var(--surface);stroke:var(--line);stroke-width:1.2;transition:fill .25s,stroke .25s}
+.el.on .pinbox{fill:var(--c);stroke:var(--c)}
+.wave{fill:none;stroke:var(--ink2);stroke-width:1.5;stroke-linejoin:round}
+.el.on .wave{stroke:var(--on-accent)}
+.cell{fill:var(--surface);stroke:var(--line);stroke-width:1.1;transition:fill .25s}
+.cell.on{fill:var(--blue);stroke:var(--blue)}
+.mrow{fill:transparent;stroke:transparent;stroke-width:1.2;transition:fill .25s,stroke .25s}
+.mrow.cur{fill:var(--surface);stroke:var(--line)}
+.mrow.cur.write{fill:var(--amber-soft);stroke:var(--amber)}
+.mrow.cur.read{fill:var(--blue-soft);stroke:var(--blue)}
+.el.saved .blk{fill:var(--green-soft);stroke:var(--green);stroke-width:2.2}
+.k-latch.on .blk{fill:var(--green-soft)}
+.el.cat-halt.on .blk{fill:var(--red-soft);stroke:var(--red)}
+.fl-write .blk{animation:flw 1s ease-out}
+.fl-save .blk{animation:fls 1s ease-out}
+.fl-read .blk{animation:flr 1s ease-out}
+@keyframes flw{0%{stroke:var(--amber);stroke-width:4.5;fill:var(--amber-soft)}}
+@keyframes fls{0%{stroke:var(--green);stroke-width:4.5;fill:var(--green-soft)}}
+@keyframes flr{0%{stroke:var(--blue);stroke-width:4.5;fill:var(--blue-soft)}}
+.muxl{fill:none;stroke:var(--wire);stroke-width:3;stroke-linecap:round;transition:stroke .2s}
+.muxl.on{stroke:var(--blue)}
+.dispbg{fill:var(--disp)}
+.sgm{fill:none;stroke:var(--seg-off);stroke-width:5.5;stroke-linecap:round;transition:stroke .2s}
+.sgm.on{stroke:var(--red);filter:drop-shadow(0 0 3px var(--red))}
+.sgdp{fill:var(--seg-off)}
+.led{fill:var(--surface);stroke:var(--line);stroke-width:1.5;transition:fill .25s}
+.el.on .led{fill:var(--red);stroke:var(--red);filter:drop-shadow(0 0 5px var(--red))}
+.ztag{fill:var(--surface);stroke:var(--line);stroke-width:1.2}
+.el.on .ztag{fill:var(--green-soft);stroke:var(--green)}
+.vtag rect{fill:var(--surface);stroke:var(--line);stroke-width:1}
+.vtag.nz rect{stroke:var(--blue)}
+#cv .t-title{font-size:13px;font-weight:700;fill:var(--ink2)}
+#cv .t-title.s{font-size:11px}
+#cv .t-big{font-family:var(--mono);font-size:20px;font-weight:700;fill:var(--ink)}
+#cv .t-val{font-family:var(--mono);font-size:11.5px;font-weight:700;fill:var(--ink)}
+#cv .t-small{font-size:10.5px;fill:var(--muted)}
+#cv .t-code{font-family:var(--mono);font-size:10.5px;fill:var(--muted)}
+#cv .t-pin{font-size:10px;fill:var(--muted)}
+#cv .t-gate{font-size:11px;font-weight:700;fill:var(--ink2)}
+#cv .t-pinlab{font-size:11px;font-weight:700;fill:var(--ink2)}
+#cv .t-pinval{font-family:var(--mono);font-size:11px;font-weight:700;fill:var(--ink2)}
+#cv .el.on .t-pinval{fill:var(--on-accent)}
+#cv .ctxt{font-family:var(--mono);font-size:11px;font-weight:700;fill:var(--ink2)}
+#cv .ctxt.on{fill:var(--on-accent)}
+#cv .t-maddr{font-family:var(--mono);font-size:10.5px;fill:var(--muted)}
+#cv .t-mval{font-family:var(--mono);font-size:11px;font-weight:700;fill:var(--ink)}
+#cv .t-mnem{font-size:11px;font-weight:700;fill:var(--ink2)}
+#cv .t-ztag{font-size:10px;font-weight:700;fill:var(--ink2)}
+#cv .t-tagname{font-size:9px;font-weight:700;fill:var(--muted);letter-spacing:.05em}
+#cv .t-tagval{font-family:var(--mono);font-size:10.5px;font-weight:700;fill:var(--ink)}
+.flow{fill:none;stroke-width:3.6;stroke-linecap:round;stroke-linejoin:round}
+.flow.bus{stroke-width:6.5}
+.head{fill:var(--head);stroke-width:2.6;filter:drop-shadow(0 0 4px currentColor)}
+
+/* ---------- program editor */
+.phases button{all:unset;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;border-top:2px solid var(--ph);padding-top:2px;cursor:pointer}
+.phases button:hover{color:var(--ink)}
+.phases button:focus-visible{outline:2px solid var(--blue);outline-offset:1px}
+.hint{font-size:12.5px;color:var(--muted);line-height:1.35}
+dialog#ed{border:1px solid var(--line);border-radius:12px;padding:0;background:var(--surface);color:var(--ink);
+  width:min(860px,calc(100vw - 24px));max-height:calc(100vh - 32px)}
+dialog#ed::backdrop{background:rgba(10,14,20,.45)}
+.ed{display:flex;flex-direction:column;gap:10px;padding:16px 18px;max-height:calc(100vh - 34px)}
+.ed-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+.ed-head h2{margin:2px 0 0;font-size:22px}
+.exs{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.exs .h{margin-right:4px}
+.exs .btn{padding:5px 10px;font-size:13px}
+.tblwrap{overflow:auto;border:1px solid var(--hair);border-radius:8px;min-height:120px}
+table.prog{border-collapse:collapse;width:100%;font-size:13.5px}
+table.prog th{position:sticky;top:0;background:var(--panel);text-align:left;font-size:11.5px;letter-spacing:.05em;text-transform:uppercase;color:var(--ink2);padding:6px 8px;z-index:1}
+table.prog td{padding:3px 8px;border-top:1px solid var(--hair);white-space:nowrap}
+table.prog td.ra{font-family:var(--mono);color:var(--muted);font-size:12.5px}
+table.prog select{font:inherit;font-weight:700;color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:3px 4px}
+table.prog select:disabled{opacity:.35}
+table.prog tr.empty td.mc,table.prog tr.empty td.mean{opacity:.35}
+.mc{font-family:var(--mono);font-weight:700;font-size:13px}
+.mc .o{color:var(--blue)} .mc .v{color:var(--amber);margin-left:7px}
+.mean{color:var(--muted);font-size:13px}
+.notes{display:grid;gap:4px;font-size:13px;color:var(--ink2);min-height:18px}
+.notes div::before{content:"• ";color:var(--amber)}
+.chk{display:flex;gap:8px;align-items:center;font-size:14px}
+.ed-foot{display:flex;justify-content:flex-end;gap:8px}
+@media (max-width: 760px){
+  body{padding-left:max(10px,env(safe-area-inset-left,0px));padding-right:max(10px,env(safe-area-inset-right,0px));padding-top:10px}
+  .top{gap:8px 10px}
+  .brand h1{font-size:21px}
+  .modes{order:3;flex:1 1 100%}
+  .modes button{flex:1 0 auto;padding:9px 12px;font-size:14px}
+  .tgl{font-size:13.5px}
+  .board svg{min-width:860px;max-height:none}
+  .narr{padding:9px 12px 11px}
+  .narr h2{font-size:18px}
+  .narr p{font-size:14.5px}
+  .board{order:1} .progline{order:2} .transport{order:3} .legend{order:4} .foot{order:5}
+  .transport{position:sticky;bottom:0;z-index:5;background:var(--bg);margin:0 -10px;padding:7px 10px max(7px,env(safe-area-inset-bottom,0px));border-top:1px solid var(--hair);gap:6px 10px}
+  .btns{width:100%;justify-content:space-between}
+  .btn{padding:8px 11px}
+  .timeline{flex-basis:100%;order:3}
+  .opts{width:100%;justify-content:space-between}
+  .speed button{padding:5px 9px}
+}
+@media (max-height: 520px) and (orientation: landscape){
+  .brand .eyebrow,.desc{display:none}
+  .brand h1{font-size:20px}
+  .board svg{max-height:none}
+  .transport{position:sticky;bottom:0;z-index:5;background:var(--bg);padding:6px 0 max(6px,env(safe-area-inset-bottom,0px));border-top:1px solid var(--hair)}
+}
+@media (prefers-reduced-motion: reduce){
+  .w,.halo,.blk,.gate,.dot{transition:none}
+  .fl-write .blk,.fl-save .blk,.fl-read .blk{animation:none}
+}
+</style>
+</head>
+<body>
+
+<div class="app">
+  <header class="top">
+    <div class="brand"><div class="eyebrow">Team Turbo · ISE2236</div><h1>Turbo CPU</h1></div>
+    <div class="modes" id="modes" role="radiogroup" aria-label="Showcase program"></div>
+    <label class="tgl" title="Also show typing the program in, row by row, with the OP and VAL switches"><input type="checkbox" id="optProg"><span>Show Program mode</span></label>
+  </header>
+  <div class="progline">
+    <span class="h">PROGRAM</span><code id="progSub"></code>
+    <button class="btn sm" id="bEdit" type="button" title="Write or change the program (E)">Edit program</button>
+    <span class="desc" id="modeDesc"></span>
+  </div>
+
+  <main class="board" id="board">
+    <div class="svgwrap" id="svgwrap">
+      <svg id="cv" viewBox="0 0 1420 780" preserveAspectRatio="xMidYMid meet" role="img"
+           aria-label="Main tab of the Turbo CPU: switches, clock logic, counter, two memories, decoder, registers, ALU and display"></svg>
+    </div>
+    <section class="narr" aria-live="polite">
+      <div class="narr-top"><span class="tag" id="cTag">Start</span><span class="count" id="cCount"></span></div>
+      <h2 id="cTitle"></h2>
+      <p id="cText"></p>
+      <div class="path" id="cPath" aria-label="Signal path in this step"></div>
+    </section>
+  </main>
+
+  <nav class="transport" aria-label="Playback">
+    <div class="btns">
+      <button class="btn icon" id="bStop" type="button" aria-label="Stop and go back to the start" title="Stop: back to the start (S)"><svg viewBox="0 0 16 16"><path d="M3 3h10v10H3z"/></svg></button>
+      <button class="btn" id="bPrev" type="button" title="Previous step (←)"><svg viewBox="0 0 16 16"><path d="M11 2v12L3 8z"/></svg>Back</button>
+      <button class="btn" id="bPlay" type="button" title="Play / pause (P)"><svg viewBox="0 0 16 16" id="playIco"><path d="M4 2v12l10-6z"/></svg><span id="playLbl">Play</span></button>
+      <button class="btn primary" id="bNext" type="button" title="Next step (→ or Space)">Next<svg viewBox="0 0 16 16"><path d="M5 2v12l8-6z"/></svg></button>
+      <button class="btn icon" id="bReplay" type="button" aria-label="Replay this step" title="Replay this step (R)"><svg viewBox="0 0 16 16"><path d="M8 3a5 5 0 1 1-4.9 6h1.6A3.4 3.4 0 1 0 8 4.6V7L4.5 3.8 8 .6z"/></svg></button>
+    </div>
+    <div class="timeline">
+      <div class="phases" id="phases"></div>
+      <div class="ticks" id="ticks"></div>
+    </div>
+    <div class="opts">
+      <div class="speed" role="radiogroup" aria-label="Speed">
+        <button type="button" role="radio" data-s="0.5" aria-checked="false">0.5×</button>
+        <button type="button" role="radio" data-s="1" aria-checked="true">1×</button>
+        <button type="button" role="radio" data-s="2" aria-checked="false">2×</button>
+        <button type="button" role="radio" data-s="4" aria-checked="false">4×</button>
+      </div>
+      <button class="btn" id="bFocus" type="button" aria-pressed="true" title="Fade the parts not used in this step (F)">Focus</button>
+    </div>
+  </nav>
+
+  <div class="legend" aria-label="Colour key">
+    <span><i style="background:var(--purple)"></i>Clock signal</span>
+    <span><i style="background:var(--green)"></i>Control line = 1, save</span>
+    <span><i style="background:var(--blue)"></i>Data bus, read</span>
+    <span><i style="background:var(--amber)"></i>Memory row written</span>
+    <span><i style="background:var(--red)"></i>Halt, LED on</span>
+    <span><i style="background:var(--wire)"></i>0</span>
+  </div>
+  <p class="foot">Every value is worked out by a gate-level model of our CircuitVerse Main tab. For 2 + 3 + 4 it matches the live recording from the project wire for wire (2,548 values). Each group of 4 wires is drawn as one bus, and on a phone the diagram scrolls sideways to follow the signal. Keys: <span class="keys">→ / Space</span> next, <span class="keys">←</span> back, <span class="keys">P</span> play, <span class="keys">S</span> stop, <span class="keys">R</span> replay, <span class="keys">F</span> focus, <span class="keys">E</span> edit the program.</p>
+</div>
+
+<dialog id="ed" aria-labelledby="edTitle">
+  <form method="dialog" class="ed" id="edForm">
+    <div class="ed-head">
+      <div><div class="eyebrow">Assembly in, machine code out</div><h2 id="edTitle">Write a program (up to 16 rows)</h2></div>
+      <button class="btn icon" type="submit" value="cancel" aria-label="Close" title="Close">✕</button>
+    </div>
+    <p class="hint">Pick an instruction for each row. The page translates it into machine code, a 4-bit OP for the Instruction Memory and a 4-bit VAL for the Data Memory, which is exactly what you would set on the switches in Program mode. Rows after your last instruction stay unprogrammed.</p>
+    <div class="exs" id="exs"><span class="h">EXAMPLES</span></div>
+    <div class="tblwrap"><table class="prog" id="progT">
+      <thead><tr><th>Row</th><th>Instruction</th><th>n</th><th>Machine code (OP · VAL)</th><th>What it does</th></tr></thead>
+      <tbody></tbody></table></div>
+    <div class="notes" id="edNotes" aria-live="polite"></div>
+    <label class="chk"><input type="checkbox" id="edShow"> Show Program mode: type every row with the switches first (longer)</label>
+    <div class="ed-foot"><button class="btn" type="submit" value="cancel">Cancel</button><button class="btn primary" type="submit" value="load" id="edLoad">Load and show</button></div>
+  </form>
+</dialog>
+
+<script>
+(function () {
+'use strict';
+
+/* ================= gate-level model of the Main tab ================= */
+/* Turbo CPU: net-level model of the CircuitVerse Main tab.
+   Every gate below is one gate of the real circuit (see EL in the page):
+   the clock path, Halt Latch, Decoder, save gates, A Select, registers, ALU, latches, counter and the two memories.
+   step(m, inputs) applies switch changes and lets the circuit settle, like CircuitVerse does. */
+const TURBO = (function () {
+  const BUS = ['OP', 'VAL', 'PC', 'IQ', 'DQ', 'ASEL', 'RA', 'RB', 'ALU', 'OUTR'];
+  const BIT = ['PROG', 'NPROG', 'MCLK', 'RUN', 'NRUN', 'CLK', 'MM', 'AM', 'CLKSEL', 'HALT', 'NHALT', 'RUNCLK', 'RESET', 'NRESET', 'ENDCLK', 'HWRITE',
+    'dEND', 'dLDA', 'dLDO', 'ORA', 'AREG', 'dADD', 'dSUB', 'ADDSUB', 'BREG', 'SUBQ', 'dOUT', 'OREG', 'aN', 'aV', 'aZ', 'NQ', 'VQ', 'ZQ', 'dJZ', 'JZAND', 'dJMP', 'JUMP'];
+  const OPC = { LDA: 0, ADD: 1, SUB: 2, LDO: 3, JMP: 6, JZ: 8, OUT: 14, END: 15 };
+  // 7-segment patterns a..g (a = bit 6) for the size of the signed result, 0..8
+  const SEG7 = [0b1111110, 0b0110000, 0b1101101, 0b1111001, 0b0110011, 0b1011011, 0b1011111, 0b1110000, 0b1111111];
+
+  function machine() {
+    return { PROG: 0, MCLK: 0, RUN: 0, CLK: 0, RESET: 0, OP: 0, VAL: 0,
+      PC: 0, IM: new Array(16).fill(0), DM: new Array(16).fill(0),
+      HALT: 0, RA: 0, RB: 0, SUBQ: 0, OUTR: 0, NQ: 0, VQ: 0, ZQ: 0, rc: 0 };
+  }
+  const b = x => (x ? 1 : 0);
+
+  // all wires, worked out from the inputs and the stored state
+  function comb(m) {
+    const v = { OP: m.OP, VAL: m.VAL, PC: m.PC, PROG: m.PROG, MCLK: m.MCLK, RUN: m.RUN, CLK: m.CLK, RESET: m.RESET,
+      HALT: m.HALT, RA: m.RA, RB: m.RB, SUBQ: m.SUBQ, OUTR: m.OUTR, NQ: m.NQ, VQ: m.VQ, ZQ: m.ZQ };
+    v.NPROG = b(!m.PROG);                       // Read = NOT Program
+    v.NRUN = b(!m.RUN);
+    v.MM = b(m.MCLK && v.NRUN);                 // manual clock only when Run = 0
+    v.AM = b(m.RUN && m.CLK);                   // auto clock only when Run = 1
+    v.CLKSEL = b(v.MM || v.AM);
+    v.NHALT = b(!m.HALT);
+    v.RUNCLK = b(v.NHALT && v.CLKSEL);
+    v.NRESET = b(!m.RESET);
+    v.IQ = v.NPROG ? m.IM[m.PC] : 0;            // memories show their row only while Read = 1
+    v.DQ = v.NPROG ? m.DM[m.PC] : 0;
+    v.dLDA = b(v.IQ === OPC.LDA); v.dADD = b(v.IQ === OPC.ADD); v.dSUB = b(v.IQ === OPC.SUB); v.dLDO = b(v.IQ === OPC.LDO);
+    v.dJMP = b(v.IQ === OPC.JMP); v.dJZ = b(v.IQ === OPC.JZ); v.dOUT = b(v.IQ === OPC.OUT); v.dEND = b(v.IQ === OPC.END);
+    v.ENDCLK = b(v.RUNCLK && v.dEND);           // EndClick
+    v.HWRITE = b(v.ENDCLK || m.RESET);          // HaltWrite
+    v.ADDSUB = b(v.dADD || v.dSUB);
+    v.BREG = b(v.RUNCLK && v.ADDSUB);           // bRegSve
+    v.OREG = b(v.RUNCLK && v.dOUT);             // aluOutRegSve
+    v.ORA = b(v.dLDA || v.dLDO);
+    v.AREG = b(v.RUNCLK && v.ORA);              // aRegSve
+    v.ASEL = v.dLDO ? m.OUTR : v.DQ;            // A Select (S = LDO)
+    const bb = m.SUBQ ? (~m.RB & 15) : m.RB;    // B XOR Sub, carry-in = Sub
+    const s = (m.RA + bb + m.SUBQ) & 15;
+    v.ALU = s;
+    v.aN = (s >> 3) & 1;
+    v.aV = b(((m.RA >> 3) & 1) === ((bb >> 3) & 1) && ((s >> 3) & 1) !== ((m.RA >> 3) & 1));
+    v.aZ = b(s === 0);
+    v.JZAND = b(v.dJZ && m.ZQ);
+    v.JUMP = b(v.dJMP || v.JZAND);
+    const mag = m.OUTR >= 8 ? 16 - m.OUTR : m.OUTR;
+    v.SEG = SEG7[mag];
+    return v;
+  }
+
+  // let the circuit settle after an input change (latches are transparent while Write = 1,
+  // the counter moves on the falling edge of RunClk)
+  function settle(m) {
+    for (let it = 0; it < 40; it++) {
+      const v = comb(m);
+      let ch = false;
+      const set = (k, x) => { if (m[k] !== x) { m[k] = x; ch = true; } };
+      if (m.PROG) {                              // Write = Program: the row under the PC follows the switches
+        if (m.IM[m.PC] !== m.OP) { m.IM[m.PC] = m.OP; ch = true; }
+        if (m.DM[m.PC] !== m.VAL) { m.DM[m.PC] = m.VAL; ch = true; }
+      }
+      if (v.HWRITE) set('HALT', v.NRESET);       // Halt Latch: D = NOT Reset
+      if (v.AREG) set('RA', v.ASEL);
+      if (v.BREG) { set('RB', v.DQ); set('SUBQ', v.dSUB); }
+      if (v.OREG) { set('OUTR', v.ALU); set('NQ', v.aN); set('VQ', v.aV); set('ZQ', v.aZ); }
+      if (m.rc === 1 && v.RUNCLK === 0) {        // falling edge: Reset, Jump to J = DQ, or count
+        set('PC', m.RESET ? 0 : v.JUMP ? v.DQ : (m.PC + 1) & 15);
+      }
+      if (m.rc !== v.RUNCLK) { m.rc = v.RUNCLK; ch = true; }
+      if (!ch) return v;
+    }
+    throw new Error('circuit did not settle');
+  }
+
+  function step(m, inputs) { Object.assign(m, inputs || {}); return settle(m); }
+
+  return { BUS, BIT, OPC, SEG7, machine, comb, settle, step };
+})();
+
+/* ================= program → frames ================= */
+/* Turns a program (up to 16 rows of {op, val}) into the step-by-step frames the page animates.
+   Each frame = the value of every wire at one moment, the wires that changed, and a caption.
+   The values come from the TURBO gate-level model; the captions are written from what actually changed. */
+const BUILD = (function (T) {
+  const BUS = T.BUS, BIT = T.BIT, ALL = BUS.concat(['SEG'], BIT);
+  const bits = (v, w) => v.toString(2).padStart(w || 4, '0');
+  const signed = v => (v >= 8 ? v - 16 : v);
+  const dec = x => (x < 0 ? '−' + (-x) : String(x));
+  const OPN = { 0: 'LDA', 1: 'ADD', 2: 'SUB', 3: 'LDO', 6: 'JMP', 8: 'JZ', 14: 'OUT', 15: 'END' };
+  const USESN = { 0: 1, 1: 1, 2: 1, 6: 1, 8: 1 };
+  const mn = c => OPN[c] || '?';
+  const asm = r => mn(r.op) + (USESN[r.op] ? ' ' + r.val : '');
+  const CLK_UP = ['MCLK', 'CLK', 'MM', 'AM', 'CLKSEL', 'RUNCLK'];
+  const SAVE = ['AREG', 'BREG', 'OREG', 'ENDCLK', 'HWRITE', 'RA', 'RB', 'SUBQ', 'OUTR', 'NQ', 'VQ', 'ZQ', 'HALT'];
+  const CLK_DN = ['MCLK', 'CLK', 'MM', 'AM', 'CLKSEL', 'RUNCLK', 'AREG', 'BREG', 'OREG', 'ENDCLK'];
+  const FETCH = ['PC', 'IQ', 'DQ'];
+  const SEGN = ['a', 'b', 'c', 'd', 'e', 'f', 'g'];
+  const MAXT = 48;
+  const list = a => (a.length > 1 ? a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1] : a.join(''));
+  const segList = s => list(SEGN.filter((x, j) => (s >> (6 - j)) & 1));
+  const PURPOSE = { 0: 'the number LDA will load', 1: 'the number ADD will put in Reg B', 2: 'the number SUB will put in Reg B',
+    6: 'the row JMP will jump to', 8: 'the row JZ will jump to if Z = 1' };
+
+  function build(rows, opt) {
+    opt = opt || {};
+    const showProg = opt.showProg !== false;
+    const L = rows.length;
+    const F = [];
+    const m = T.machine();
+    let cur = T.step(m, {});
+    const memS = { im: new Array(16).fill(0), dm: new Array(16).fill(0), w: new Array(16).fill(false) };
+    const memCopy = () => ({ im: memS.im.slice(), dm: memS.dm.slice(), w: memS.w.slice() });
+    let tick = 0;
+
+    function add(target, groups, caps, meta) {
+      let left = ALL.filter(n => target[n] !== cur[n]);
+      groups.forEach((g, gi) => {
+        const rev = g === '*' ? left.slice() : g.filter(n => left.indexOf(n) >= 0);
+        left = left.filter(n => rev.indexOf(n) < 0);
+        const c = caps[gi] || {};
+        if (!rev.length && !c.keep) return;
+        const vals = Object.assign({}, cur);
+        rev.forEach(n => { vals[n] = target[n]; });
+        const memBefore = memCopy();
+        if (vals.PROG) { memS.im[vals.PC] = vals.OP; memS.dm[vals.PC] = vals.VAL; memS.w[vals.PC] = true; }
+        F.push({ vals, rev, tag: c.tag || meta.tag, title: c.title, text: c.text, phase: c.phase || meta.phase,
+          xctx: c.ctx || [], xflash: c.flash || [], memBefore, memAfter: memCopy(), tick });
+        cur = vals;
+      });
+    }
+
+    // ---------- program mode ----------
+    let nOpChanges = 0, nValChanges = 0, valZeroMsgs = 0, clockTicks = 0;
+    const lastNoClock = L === 16;          // a tick after row 1111 would wrap to 0000 and overwrite it
+    if (showProg) {
+      add(cur, ['*'], [{ title: 'Everything starts at 0', keep: true,
+        text: 'All switches are off and the counter (PC) is 0000. Read is already on, so row 0000 of the Instruction Memory (empty, so 0000) reaches the decoder, which reads it as LDA. Press Next or → to step through.',
+        ctx: ['NPROG', 'dLDA', 'ORA'] }], { phase: 'start', tag: 'Start' });
+      add(T.step(m, { PROG: 1 }), ['*'], [{ title: 'Program = 1',
+        text: 'Program goes straight to the Write pins of both memories. The NOT gate turns it into Read = 0, so the memories stop showing their rows: IQ and DQ read 0000 while you type the program.' }],
+        { phase: 'prog', tag: 'Program mode' });
+      rows.forEach((r, k) => {
+        const row = bits(k), M = mn(r.op), tag = 'Program mode · row ' + row + ' · ' + asm(r);
+        // OP switches
+        const sameOp = m.OP === r.op;
+        let t;
+        if (sameOp) {
+          t = k === 0
+            ? M + '’s code is ' + bits(r.op) + ', so the OP switches stay ' + (r.op === 0 ? 'off' : 'as they are') + '. Write = 1, so row 0000 of the Instruction Memory already holds ' + bits(r.op) + ' = ' + M + '.'
+            : 'The OP switches already show ' + bits(r.op) + ' (' + M + '). The counter copied them into row ' + row + ' when it moved, so the row already holds ' + M + '.';
+        } else {
+          nOpChanges++;
+          t = nOpChanges === 1 ? 'The OP switches put ' + bits(r.op) + ' (' + M + ') on the OP bus. Write = 1, so the Instruction Memory stores it in row ' + row + ' at once.'
+            : nOpChanges === 2 ? 'OP = ' + bits(r.op) + ' (' + M + ') goes into row ' + row + ' of the Instruction Memory.'
+              : 'OP = ' + bits(r.op) + ' (' + M + ') goes into row ' + row + '.';
+        }
+        add(T.step(m, { OP: r.op }), ['*'], [{ title: 'OP = ' + bits(r.op) + ' (' + M + ')', text: t, keep: true,
+          ctx: sameOp ? ['OP'] : [], flash: sameOp ? ['IM'] : [] }], { phase: 'prog', tag });
+        // VAL switches
+        const sameVal = m.VAL === r.val;
+        if (USESN[r.op]) {
+          if (sameVal) t = 'VAL already shows ' + bits(r.val) + ' (copied into row ' + row + ' when the counter moved): ' + PURPOSE[r.op] + '.';
+          else {
+            nValChanges++;
+            t = nValChanges === 1 ? 'The VAL switches put ' + bits(r.val) + ' into row ' + row + ' of the Data Memory. It is ' + PURPOSE[r.op] + '.'
+              : nValChanges === 2 ? 'VAL = ' + bits(r.val) + ' goes into row ' + row + ' of the Data Memory: ' + PURPOSE[r.op] + '.'
+                : 'VAL = ' + bits(r.val) + ' goes into row ' + row + ': ' + PURPOSE[r.op] + '.';
+          }
+        } else if (sameVal) {
+          t = 'VAL stays ' + bits(r.val) + '. ' + (r.op === 3 ? 'LDO takes its number from the Output Register instead.' : M + ' needs no number.');
+        } else {
+          nValChanges++; valZeroMsgs++;
+          t = valZeroMsgs === 1 ? M + ' needs no number, so VAL goes back to ' + bits(r.val) + ' for row ' + row + '.' : 'VAL goes back to ' + bits(r.val) + ' for ' + M + '.';
+        }
+        add(T.step(m, { VAL: r.val }), ['*'], [{ title: 'VAL = ' + bits(r.val), text: t, keep: true,
+          ctx: sameVal ? ['VAL'] : [], flash: sameVal ? ['DM'] : [] }], { phase: 'prog', tag });
+        if (lastNoClock && k === 15) return;
+        // Manual Clock up and down: the counter moves to the next row
+        clockTicks++;
+        add(T.step(m, { MCLK: 1 }), ['*'], [{ title: 'Manual Clock ↑',
+          text: clockTicks === 1
+            ? 'The tick passes MM (NOT Run = 1 lets it through), then ClkSel, then RunClk (NOT Halt = 1). The counter gets ready to count. The decoder still sees 0000 = LDA, so aRegSve fires too and Reg A reloads 0000, which changes nothing.'
+            : 'Manual Clock → MM → ClkSel → RunClk. aRegSve pulses again and Reg A reloads 0000 (harmless).' }], { phase: 'prog', tag });
+        const nx = bits((k + 1) & 15);
+        let pt;
+        if (clockTicks === 1 && k < L - 1) pt = 'The counter steps to ' + nx + '. Write is still 1, so both memories also copy the current switches into row ' + nx + '. The next OP and VAL overwrite them.';
+        else if (k === L - 1) pt = r.op === 15
+          ? 'The counter steps to ' + nx + ' and the END switches get copied into row ' + nx + '. That copy is harmless: it is END as well.'
+          : 'The counter steps to ' + nx + '. Write is still 1, so row ' + nx + ' gets a copy of the switches (' + asm(r) + ').';
+        else pt = 'The counter steps to ' + nx + '. Row ' + nx + ' gets a temporary copy of the switches.';
+        add(T.step(m, { MCLK: 0 }), [CLK_DN, '*'], [
+          { title: 'Manual Clock ↓', text: clockTicks === 1 ? 'RunClk falls, and aRegSve with it. The counter moves on this falling edge.' : 'RunClk falls. The counter moves on this edge.' },
+          { title: 'PC ' + row + ' → ' + nx, text: pt }], { phase: 'prog', tag });
+      });
+    } else {
+      // type the program silently, then start the story with the program already in memory
+      T.step(m, { PROG: 1 });
+      rows.forEach((r, k) => {
+        T.step(m, { OP: r.op }); T.step(m, { VAL: r.val });
+        if (!(lastNoClock && k === 15)) { T.step(m, { MCLK: 1 }); T.step(m, { MCLK: 0 }); }
+      });
+      const used = lastNoClock ? 16 : Math.min(16, L + 1);
+      for (let i = 0; i < 16; i++) { memS.im[i] = m.IM[i]; memS.dm[i] = m.DM[i]; memS.w[i] = i < used; }
+      cur = T.step(m, {});
+    }
+
+    // ---------- switch to run: Program off, Reset, Run on ----------
+    const offPC = m.PC;
+    const off = T.step(m, { PROG: 0 });
+    const offM = mn(off.IQ);
+    const isCopy = !lastNoClock;
+    const offText1 = (lastNoClock ? 'Row 1111 is the last row, so Program goes off without a clock tick: a tick would move the counter to 0000 and copy these switches over row 0000. ' : '') +
+      'Write turns off and the NOT gate turns Read on. The PC stopped at ' + bits(offPC) + ', so the memories show row ' + bits(offPC) + ': IQ = ' + bits(off.IQ) +
+      (isCopy ? ' (the ' + offM + ' copy)' : ' (' + offM + ')') + ' and DQ = ' + bits(off.DQ) + '.';
+    if (showProg) {
+      add(off, [['PROG', 'NPROG', 'IQ', 'DQ'], '*'], [
+        { title: 'Program = 0', text: offText1 },
+        { title: 'The decoder lights ' + offM, text: idleDecode(off) }], { phase: 'switch', tag: 'Switch to run' });
+    } else {
+      cur = off;
+      add(cur, ['*'], [{ title: 'Your program is already in memory', keep: true,
+        text: 'Program mode is skipped: rows 0000 to ' + bits(Math.min(15, L - 1)) + ' already hold the program, typed with the OP and VAL switches and one Manual Clock tick per row. Program is back to 0, so Read is on and the memories show row ' + bits(offPC) + ' (' + offM + '). Next: Reset, then Run.',
+        ctx: ['NPROG'] }], { phase: 'start', tag: 'Start' });
+    }
+    add(T.step(m, { RESET: 1 }), ['*'], [{ title: 'Reset = 1',
+      text: 'Reset goes to the counter (it acts on the next clock edge), turns HaltWrite on, and through its NOT gate gives the Halt Latch Data = 0.' }],
+      { phase: 'switch', tag: 'Switch to run · reset' });
+    const pre = cur;
+    const rh = T.step(m, { MCLK: 1 });
+    add(rh, ['*'], [{ title: 'Manual Clock ↑ with Reset on', text: resetHiText(pre, rh) }], { phase: 'switch', tag: 'Switch to run · reset' });
+    const endWasOn = cur.ENDCLK;
+    const rl = T.step(m, { MCLK: 0 });
+    add(rl, [CLK_DN, FETCH, '*'], [
+      { title: 'Manual Clock ↓', text: endWasOn ? 'RunClk and EndClick fall. The counter acts on this edge.' : 'RunClk falls. The counter acts on this edge.' },
+      { title: 'PC → 0000', text: 'Reset is on, so the counter loads 0000 instead of counting. Row 0000 comes out: IQ = ' + bits(rl.IQ) + ' (' + mn(rl.IQ) + ') and DQ = ' + bits(rl.DQ) + '.' },
+      { title: 'Ready for ' + asm({ op: rl.IQ, val: rl.DQ }), text: 'The decoder swaps ' + offM + ' for ' + mn(rl.IQ) + ', ' + whichText(rl) + ' Nothing is saved until RunClk rises.' }],
+      { phase: 'switch', tag: 'Switch to run · reset' });
+    add(T.step(m, { RESET: 0 }), ['*'], [{ title: 'Reset = 0', text: 'HaltWrite turns off, so the Halt Latch keeps Halt = 0. NOT Reset goes back to 1.' }],
+      { phase: 'switch', tag: 'Switch to run · reset' });
+    add(T.step(m, { RUN: 1 }), ['*'], [{ title: 'Run = 1',
+      text: 'Run opens the AM gate for the automatic clock (one tick per second). NOT Run = 0 closes MM, so the Manual Clock no longer does anything.' }],
+      { phase: 'run', tag: 'Run mode' });
+
+    // ---------- run ----------
+    const seen = {};
+    const said = {};                     // first-time explanations
+    let lastAdd = null, lastSub = null, shownOverflow = false;
+    const ex = { A: null, B: null, OUT: null };   // the sums in words, for "2 + 3 + 4 = 9"
+    let ended = 'halt';
+    for (;;) {
+      if (cur.IQ === 15) { endTicks(); break; }
+      if (tick >= MAXT) { stopFrame('cap'); ended = 'cap'; break; }
+      tick++;
+      const r = cur.PC, c = cur.IQ, n = cur.DQ, M = mn(c), A0 = cur.RA, B0 = cur.RB, S0 = cur.SUBQ;
+      const tagHi = 'Run · PC ' + bits(r) + ' · ' + asm({ op: c, val: n });
+      const before = cur;
+      const hi = T.step(m, { CLK: 1 });
+      add(hi, [CLK_UP, SAVE, '*'], [clockUpCap(M), saveCap(M, before, hi), resultCap(M, before, hi)], { phase: 'run', tag: tagHi });
+      const mid = cur;
+      const lo = T.step(m, { CLK: 0 });
+      add(lo, [CLK_DN, FETCH, '*'], [clockDnCap(M), pcCap(M, r, mid, lo), decodeCap(mid, lo)], { phase: 'run', tag: 'Run · PC ' + bits(r) + ' → ' + bits(lo.PC) });
+      if (M === 'ADD') lastAdd = asm({ op: c, val: n });
+      if (M === 'SUB') lastSub = asm({ op: c, val: n });
+      const key = [m.PC, m.RA, m.RB, m.SUBQ, m.OUTR, m.NQ, m.VQ, m.ZQ].join(',');
+      if (seen[key] && cur.IQ !== 15) { stopFrame('loop', seen[key]); ended = 'loop'; break; }
+      seen[key] = tick;
+    }
+    return { F, ticks: tick, ended };
+
+    // ---------- captions ----------
+    function idleDecode(v) {
+      const M = mn(v.IQ);
+      if (M === 'END') return bits(v.IQ) + ' decodes as END. The END line now waits at the EndClick gate for RunClk.';
+      return bits(v.IQ) + ' decodes as ' + M + '. ' + whichText(v).replace(/^which /, 'It ').replace(/^It goes/, 'Its line goes');
+    }
+    function whichText(v) {
+      switch (mn(v.IQ)) {
+        case 'LDA': return 'which goes through the OR to aRegSve. The A Select passes DQ = ' + bits(v.DQ) + ' to Reg A’s input.';
+        case 'ADD': return 'which goes through AddSub to bRegSve. DQ = ' + bits(v.DQ) + ' waits at Reg B’s input.';
+        case 'SUB': return 'which goes through AddSub to bRegSve and waits at the Sub Latch. DQ = ' + bits(v.DQ) + ' waits at Reg B’s input.';
+        case 'OUT': return 'which waits at aluOutRegSve.';
+        case 'LDO': return 'which goes to the OR (for aRegSve) and to the A Select, where S = 1 picks the Output Register.';
+        case 'JMP': return 'which goes through JumpOR to the counter’s Jump pin.';
+        case 'JZ': return 'which waits at JZand with the Z flag.';
+        case 'END': return 'which waits at the EndClick gate.';
+        default: return 'which no part of the CPU uses.';
+      }
+    }
+    function resetHiText(p, v) {
+      const M = mn(p.IQ);
+      if (M === 'END') return 'RunClk rises, and END AND RunClk fires EndClick. HaltWrite was already on and the Halt Latch saves NOT Reset = 0, so Halt stays 0. Reset wins.';
+      let t = 'RunClk rises. HaltWrite is already on, so the Halt Latch saves NOT Reset = 0 and Halt stays 0.';
+      if (M === 'LDA' || M === 'LDO') t += ' The decoder shows ' + M + ', so aRegSve fires too and Reg A copies ' + bits(v.RA) + '.';
+      else if (M === 'ADD' || M === 'SUB') t += ' The decoder shows ' + M + ', so bRegSve fires too and Reg B copies ' + bits(v.RB) + '.';
+      else if (M === 'OUT') t += ' The decoder shows OUT, so aluOutRegSve fires too and the Output Register and flag latches copy the ALU (Z = ' + v.ZQ + ').';
+      else t += ' The decoder shows ' + M + ', which has no save gate, so nothing else is saved.';
+      return t;
+    }
+    function clockUpCap(M) {
+      let t;
+      if (tick === 1) t = 'The auto clock goes through AM (Run = 1), ClkSel and RunClk (NOT Halt = 1). RunClk reaches the counter and all four save gates at once.';
+      else t = 'Clock → AM → ClkSel → RunClk.' + (M === 'JMP' || M === 'JZ' ? '' : ' RunClk reaches every save gate; only one has its decoder line on.');
+      if (M === 'JMP') t += ' JMP has no save gate, so nothing is saved on this tick. The jump happens when the clock falls.';
+      if (M === 'JZ') t += ' JZ has no save gate either: it only decides what the counter does when the clock falls.';
+      return { title: 'Clock ↑', text: t };
+    }
+    function saveCap(M, p, v) {
+      const first = tick === 1 ? 'Only the save gate whose decoder line is on passes RunClk. ' : '';
+      if (M === 'LDA') { trackA({ s: dec(signed(v.RA)), v: signed(v.RA) }); return { title: 'aRegSve → Reg A saves ' + bits(v.RA), text: first + 'LDA (through the OR) makes aRegSve = 1, and Reg A saves Y = ' + bits(v.RA) + ': the value from the Data Memory, passed on by the A Select.' }; }
+      if (M === 'LDO') { trackA(ex.OUT && ex.OUT.v === signed(v.RA) ? ex.OUT : { s: dec(signed(v.RA)), v: signed(v.RA) }); return { title: 'aRegSve → Reg A saves ' + bits(v.RA), text: first + 'LDO also reaches aRegSve through the OR. It has switched the A Select to the Output Register, so Reg A saves the last result, ' + bits(v.RA) + '.' }; }
+      if (M === 'ADD' || M === 'SUB') {
+        ex.B = { s: dec(signed(v.RB)), v: signed(v.RB) };
+        const sub = M === 'SUB', lastSame = sub ? lastSub : lastAdd;
+        const latch = p.SUBQ === v.SUBQ ? 'keeps ' + v.SUBQ : 'saves ' + v.SUBQ;
+        const t = lastSame
+          ? 'Same as ' + lastSame + ': Reg B saves DQ = ' + bits(v.RB) + ' and the Sub Latch ' + latch + (sub ? ' (subtract).' : ' (add).')
+          : M + ' (through AddSub) makes bRegSve = 1. Reg B saves DQ = ' + bits(v.RB) + ', and the Sub Latch saves SUB = ' + v.SUBQ + ', which means ' + (sub ? 'subtract.' : 'add.');
+        return { title: 'bRegSve → Reg B saves ' + bits(v.RB), text: first + t };
+      }
+      if (M === 'OUT') {
+        const opx = p.SUBQ ? ' − ' : ' + ';
+        ex.OUT = ex.A && ex.B ? { s: ex.A.s + opx + ex.B.s, v: p.SUBQ ? ex.A.v - ex.B.v : ex.A.v + ex.B.v } : { s: dec(signed(v.OUTR)), v: signed(v.OUTR) };
+        if (ex.OUT.s.split(/ [+−] /).length > 6) ex.OUT = { s: dec(ex.OUT.v), v: ex.OUT.v };
+        let t;
+        if (!said.out) {
+          said.out = true;
+          const fl = v.NQ || v.VQ || v.ZQ ? 'N = ' + v.NQ + ', V = ' + v.VQ + ', Z = ' + v.ZQ : 'all 0';
+          t = 'OUT makes aluOutRegSve = 1. The Output Register saves the ALU result ' + bits(v.OUTR) + ', and the N, V and Z latches save the ALU flags (' + fl + ').';
+        } else {
+          t = 'The Output Register saves ' + bits(v.OUTR) + '.';
+          const up = [], dn = [];
+          if (v.NQ !== p.NQ) (v.NQ ? up : dn).push('N');
+          if (v.VQ !== p.VQ) (v.VQ ? up : dn).push('V');
+          const leds = a => list(a.map(x => (x === 'N' ? 'Negative' : 'Overflow')));
+          if (up.length) t += ' This time the ' + list(up) + ' latch' + (up.length > 1 ? 'es save' : ' saves') + ' 1, so the ' + leds(up) + ' LED' + (up.length > 1 ? 's turn' : ' turns') + ' on.';
+          if (dn.length) t += ' The ' + list(dn) + ' latch' + (dn.length > 1 ? 'es save' : ' saves') + ' 0, so the ' + leds(dn) + ' LED' + (dn.length > 1 ? 's turn' : ' turns') + ' off.';
+          if (v.ZQ !== p.ZQ) t += v.ZQ ? ' The Z latch saves 1: the result is 0, so a JZ will jump.' : ' The Z latch saves 0: the result is not 0.';
+        }
+        return { title: 'aluOutRegSve → Output Register saves ' + bits(v.OUTR), text: first + t };
+      }
+      return {};
+    }
+    function trackA(x) { ex.A = x; }
+    function flagMoves(p, v) {
+      let t = '';
+      if (v.aV && !p.aV) {
+        const tv = (v.SUBQ ? signed(v.RA) - signed(v.RB) : signed(v.RA) + signed(v.RB));
+        t += ' That is too ' + (tv > 7 ? 'big' : 'small') + ' for signed 4-bit numbers (' + (tv > 7 ? '+7 is the largest' : '−8 is the smallest') + '), so ' +
+          (v.aN !== p.aN ? 'N and V go to ' + (v.aN ? '1' : '0 and 1') : 'V goes to 1') + '. Nothing is saved, so it does no harm.';
+        shownOverflow = true;
+      } else if (v.aN && !p.aN) t += ' The result is negative, so the N line goes to 1.';
+      else if (!v.aN && p.aN && !v.aV) t += ' N' + (p.aV ? ' and V drop' : ' drops') + ' back to 0.';
+      if (v.aZ !== p.aZ) t += v.aZ ? ' The Zero line rises to 1: the result is 0.' : ' The Zero line drops to 0.';
+      return t;
+    }
+    function resultCap(M, p, v) {
+      const op = v.SUBQ ? ' − ' : ' + ';
+      const title = 'ALU: ' + bits(v.RA) + op + bits(v.RB) + ' = ' + bits(v.ALU);
+      const a = signed(v.RA), b = signed(v.RB), tv = v.SUBQ ? a - b : a + b, fits = tv >= -8 && tv <= 7;
+      if (M === 'LDA') return { title, text: 'Reg A feeds the ALU at once. The ' + (v.SUBQ ? 'difference' : 'sum') + ' waits at the Output Register’s input; nothing is saved there until an OUT.' + flagMoves(p, v) };
+      if (M === 'LDO') return { title, text: 'Reg B still holds ' + dec(b) + ', so the ALU now shows ' + dec(a) + op + dec(b) + ' = ' + dec(tv) + '.' + flagMoves(p, v) };
+      if (M === 'ADD' || M === 'SUB') {
+        let t = dec(a) + op + dec(b) + ' = ' + dec(tv);
+        if (fits) {
+          t += ' waits at the Output Register’s input.';
+          if (v.aN) t += ' It is negative, so N = 1 waits at the N latch.';
+          if (v.aZ && !p.aZ) t += ' It is 0, so the Zero line rises to 1.';
+        } else {
+          t += ' does not fit' + (shownOverflow ? ' either' : '') + ': ' + bits(v.ALU) + ' means ' + dec(signed(v.ALU)) + ' in two’s complement. N = ' + v.aN + ' and V = 1 wait at the flag latches.';
+          shownOverflow = true;
+        }
+        return { title, text: t };
+      }
+      if (M === 'OUT') {
+        const s = signed(v.OUTR), d = Math.abs(s);
+        if (!v.NQ && !v.VQ) return { title: 'The display shows ' + d, text: 'The 7-Seg Decoder turns ' + bits(v.OUTR) + ' into the segments ' + segList(v.SEG) + '.' };
+        const leds = v.NQ && v.VQ ? 'Negative and Overflow' : v.NQ ? 'Negative' : 'Overflow';
+        let t = bits(v.OUTR) + ' is ' + dec(s) + ' in signed 4-bit, so the 7-Seg Decoder shows its size, ' + d + '.';
+        if (v.VQ) t += ' The ' + (v.NQ ? 'two LEDs warn' : 'Overflow LED warns') + ' that ' + (ex.OUT ? ex.OUT.s + ' = ' + dec(ex.OUT.v) : 'the answer') + ' overflowed.';
+        else t += ' The Negative LED shows the minus sign.';
+        return { title: 'Display ' + d + ', ' + leds + ' on', text: t, ctx: [v.NQ ? 'NQ' : null, v.VQ ? 'VQ' : null].filter(Boolean) };
+      }
+      return {};
+    }
+    function clockDnCap(M) {
+      const S = { LDA: ['aRegSve', 'Reg A'], LDO: ['aRegSve', 'Reg A'], ADD: ['bRegSve', 'Reg B'], SUB: ['bRegSve', 'Reg B'], OUT: ['aluOutRegSve', 'The Output Register'] }[M];
+      if (!S) return { title: 'Clock ↓', text: 'AM, ClkSel and RunClk fall. This falling edge is when the counter acts.' };
+      return { title: 'Clock ↓', text: 'AM, ClkSel and RunClk fall, and ' + S[0] + ' goes back to 0. ' + S[1] + ' keeps its new value.' };
+    }
+    function skipText(r, t) {               // which rows a jump leaves out
+      if (t === r + 1) return ' That is the next row anyway.';
+      if (t <= r) return ' The CPU goes back to row ' + bits(t) + ', so the rows from there run again.';
+      const sk = [];
+      for (let i = r + 1; i < t; i++) sk.push(i < L ? asm(rows[i]) : 'LDA 0');
+      const which = sk.length === 1 ? 'Row ' + bits(r + 1) + ' (' + sk[0] + ') is'
+        : (sk.length === 2 ? 'Rows ' + bits(r + 1) + ' and ' + bits(t - 1) : 'Rows ' + bits(r + 1) + ' to ' + bits(t - 1)) + ' (' + sk.join(', ') + ') are';
+      return ' ' + which + ' skipped: ' + (sk.length === 1 ? 'it never runs.' : 'they never run.');
+    }
+    function pcCap(M, r, p, v) {
+      const rd = 'Both memories read row ' + bits(v.PC) + ': IQ = ' + bits(v.IQ) + ' (' + mn(v.IQ) + ') and DQ = ' + bits(v.DQ) + '.';
+      if (M === 'JMP') return { title: 'PC → ' + bits(v.PC) + ' (jump)', text: 'Jump = 1, so the counter loads J = DQ = ' + bits(p.DQ) + ' instead of counting.' + skipText(r, p.DQ) + ' ' + rd };
+      if (M === 'JZ' && p.ZQ) return { title: 'PC → ' + bits(v.PC) + ' (jump)', text: 'Z = 1 (the last saved result was 0), so JZand = 1 and Jump = 1: the counter loads J = ' + bits(p.DQ) + '.' + skipText(r, p.DQ) + ' ' + rd };
+      if (M === 'JZ') return { title: 'PC → ' + bits(v.PC) + ' (no jump)', text: 'Z = 0 (the last saved result was not 0), so JZand stays 0 and the counter just steps on. ' + rd };
+      if (r === 15) return { title: 'PC → ' + bits(v.PC), text: 'The counter wraps from 1111 back to 0000. ' + rd };
+      return { title: 'PC → ' + bits(v.PC), text: 'The counter steps on the falling edge. ' + rd };
+    }
+    function decodeCap(p, v) {
+      const M = mn(v.IQ), again = said['d' + M];
+      said['d' + M] = true;
+      let t;
+      switch (M) {
+        case 'LDA': t = again ? 'LDA lights again. The A Select passes DQ = ' + bits(v.DQ) + ' to Reg A’s input.' : 'LDA goes through the OR to aRegSve, which waits for RunClk. The A Select passes DQ = ' + bits(v.DQ) + ' to Reg A’s input.'; break;
+        case 'ADD': case 'SUB':
+          if (again) t = M + ' lights again.' + (p.dLDO && !v.dLDO ? ' S goes back to 0, so the A Select shows DQ = ' + bits(v.ASEL) + ', and DQ also waits at Reg B.' : ' DQ = ' + bits(v.DQ) + ' waits at Reg B’s input.');
+          else t = 'The ' + M + ' line goes through AddSub to bRegSve, which waits for RunClk. DQ = ' + bits(v.DQ) + ' is already at Reg B’s input.' + (M === 'SUB' ? ' SUB also waits at the Sub Latch, which will save 1 (subtract).' : '');
+          break;
+        case 'OUT':
+          t = again ? 'OUT waits at aluOutRegSve.' : 'The OUT line waits at aluOutRegSve.' + (v.ASEL !== p.ASEL && !v.dLDO ? ' The A Select now shows DQ = ' + bits(v.ASEL) + ' at Reg A’s input, but aRegSve is off, so Reg A keeps ' + bits(v.RA) + '.' : '');
+          break;
+        case 'LDO': t = 'LDO goes to the OR (for aRegSve) and to the A Select’s S pin. S = 1 picks the Output Register, so Y = ' + bits(v.ASEL) + '.'; break;
+        case 'JMP': t = 'The JMP line goes through JumpOR to the counter’s Jump pin. DQ = ' + bits(v.DQ) + ' waits at the counter’s J input: the row to jump to.'; break;
+        case 'JZ': t = 'The JZ line waits at JZand with the Z flag, which is ' + v.ZQ + '. ' + (v.ZQ ? 'So Jump turns on: when the clock falls, the counter will load J = ' + bits(v.DQ) + '.' : 'So Jump stays off: the counter will just count on.'); break;
+        case 'END': t = 'END lights and waits at the EndClick gate.'; break;
+        default: t = 'No decoder line is on for ' + bits(v.IQ) + ', so this row does nothing.';
+      }
+      return { title: 'Decoder: ' + M, text: t };
+    }
+    function endTicks() {
+      tick++;
+      const T6 = 'Run · PC ' + bits(cur.PC) + ' · END';
+      add(Object.assign({}, cur, { CLK: 1, AM: 1, CLKSEL: 1, RUNCLK: 1 }), ['*'], [{ title: 'Clock ↑', text: 'RunClk rises for the last time.' }], { phase: 'run', tag: T6 });
+      add(Object.assign({}, cur, { ENDCLK: 1, HWRITE: 1, HALT: 1 }), ['*'], [{ title: 'EndClick → Halt = 1',
+        text: 'END AND RunClk = EndClick. Through HaltWrite it makes the Halt Latch save NOT Reset = 1.' }], { phase: 'halt', tag: T6 });
+      const h = T.step(m, { CLK: 1 });
+      add(h, ['*'], [{ title: 'Halt cuts RunClk off',
+        text: 'NOT Halt = 0 closes the RunClk gate, so RunClk falls at once. That fall moves the counter one last time, to ' + bits(h.PC) + '. EndClick and HaltWrite drop back to 0, but the latch keeps Halt = 1.' }],
+        { phase: 'halt', tag: T6 });
+      add(T.step(m, { CLK: 0 }), ['*'], [{ title: 'Clock ↓', text: 'The auto clock keeps ticking, but RunClk stays off.' }], { phase: 'halt', tag: 'Halted' });
+      const s = signed(cur.OUTR), d = Math.abs(s);
+      const leds = cur.NQ && cur.VQ ? ' with Negative and Overflow on' : cur.NQ ? ' with Negative on' : cur.VQ ? ' with Overflow on' : '';
+      add(T.step(m, { CLK: 1 }), ['*'], [{ title: opt.name ? 'Halted after ' + opt.name : 'Halted after ' + tick + ' ticks', keep: true,
+        text: 'The clock rises again and nothing moves. The display keeps ' + d + leds + ', until the next Reset.' }], { phase: 'halt', tag: 'Done' });
+    }
+    function stopFrame(kind, since) {
+      add(cur, ['*'], [{ keep: true,
+        title: kind === 'loop' ? 'An endless loop: the page stops here' : 'Stopped after ' + MAXT + ' ticks',
+        text: kind === 'loop'
+          ? 'After tick ' + tick + ' the CPU is exactly where it was after tick ' + since + ': same row, same registers, same flags. From here it repeats forever, because it can never reach END. On the real circuit you would switch Run off.'
+          : 'The program has not reached END after ' + MAXT + ' ticks, so the page stops showing it here. On the real circuit the clock would keep ticking until END or until you switch Run off.' }],
+        { phase: 'stop', tag: 'Stopped by the page' });
+    }
+  }
+
+  return { build, OPN, USESN, asm, bits, signed, MAXT };
+})(TURBO);
+
+const BUS = TURBO.BUS, BIT = TURBO.BIT;
+const ALL = BUS.concat(['SEG'], BIT);
+const W = n => (BUS.indexOf(n) >= 0 ? 4 : n === 'SEG' ? 7 : 1);
+const bits = (v, w) => v.toString(2).padStart(w || 4, '0');
+const signed = v => (v >= 8 ? v - 16 : v);
+const fmtv = (n, v) => (W(n) === 1 ? String(v) : bits(v, W(n)));
+const CLOCKN = ['MCLK','CLK','MM','AM','CLKSEL','RUNCLK'];
+const cat = n => (CLOCKN.indexOf(n) >= 0 ? 'clk' : n === 'HALT' ? 'halt' : W(n) > 1 ? 'bus' : 'ctl');
+const CATC = { clk: 'var(--purple)', halt: 'var(--red)', bus: 'var(--blue)', ctl: 'var(--green)' };
+const OPN = BUILD.OPN;
+const NAME = { OP: 'OP', VAL: 'VAL', PC: 'PC', IQ: 'IQ', DQ: 'DQ', ASEL: 'Y', RA: 'Reg A', RB: 'Reg B', ALU: 'ALU', OUTR: 'Output Reg', SEG: 'Segments',
+  PROG: 'Program', NPROG: 'Read', MCLK: 'Manual Clock', RUN: 'Run', NRUN: 'NOT Run', CLK: 'Clock', MM: 'MM', AM: 'AM', CLKSEL: 'ClkSel',
+  HALT: 'Halt', NHALT: 'NOT Halt', RUNCLK: 'RunClk', RESET: 'Reset', NRESET: 'NOT Reset', ENDCLK: 'EndClick', HWRITE: 'HaltWrite',
+  dEND: 'END', dLDA: 'LDA', dLDO: 'LDO', ORA: 'LDA or LDO', AREG: 'aRegSve', dADD: 'ADD', dSUB: 'SUB', ADDSUB: 'AddSub', BREG: 'bRegSve',
+  SUBQ: 'Sub', dOUT: 'OUT', OREG: 'aluOutRegSve', aN: 'ALU N', aV: 'ALU V', aZ: 'ALU Zero', NQ: 'N', VQ: 'V', ZQ: 'Z',
+  dJZ: 'JZ', JZAND: 'JZand', dJMP: 'JMP', JUMP: 'Jump' };
+
+/* ================= the Main tab: parts (positions follow the real tab, tidied) ================= */
+const EL = {
+  inPROG:  { k: 'pin', x: 26, y: 190, label: 'Program', outs: ['PROG'] },
+  inRESET: { k: 'pin', x: 26, y: 260, label: 'Reset', outs: ['RESET'] },
+  inMCLK:  { k: 'pin', x: 26, y: 360, label: 'Manual Clock', outs: ['MCLK'] },
+  inRUN:   { k: 'pin', x: 26, y: 420, label: 'Run', outs: ['RUN'] },
+  clk:     { k: 'clock', x: 26, y: 470, label: 'Clock (auto)', outs: ['CLK'] },
+  inVAL:   { k: 'bank', x: 26, y: 690, label: 'VAL', outs: ['VAL'] },
+  inOP:    { k: 'bank', x: 552, y: 330, label: 'OP', outs: ['OP'] },
+  notRun:  { k: 'not', x: 90, y: 380, ins: ['RUN'], outs: ['NRUN'] },
+  MM:      { k: 'and', x: 150, y: 370, label: 'MM', ins: ['MCLK', 'NRUN'], outs: ['MM'] },
+  AM:      { k: 'and', x: 150, y: 440, label: 'AM', ins: ['RUN', 'CLK'], outs: ['AM'] },
+  ClkSel:  { k: 'or', x: 210, y: 415, label: 'ClkSel', ins: ['MM', 'AM'], outs: ['CLKSEL'] },
+  RunClk:  { k: 'and', x: 340, y: 405, label: 'RunClk', ins: ['NHALT', 'CLKSEL'], outs: ['RUNCLK'] },
+  notHalt: { k: 'notd', x: 320, y: 270, ins: ['HALT'], outs: ['NHALT'] },
+  notReset:{ k: 'not', x: 130, y: 235, ins: ['RESET'], outs: ['NRESET'] },
+  HaltWrite:{ k: 'or', x: 140, y: 265, label: 'HaltWrite', lp: 'below', ins: ['ENDCLK', 'RESET'], outs: ['HWRITE'] },
+  haltL:   { k: 'latch', x: 210, y: 220, w: 90, h: 60, title: 'Halt Latch', ins: ['NRESET', 'HWRITE'], outs: ['HALT'],
+             pins: [[216, 239, 'D', 'start'], [216, 269, 'W', 'start'], [294, 239, 'Q', 'end']], ty: 246, vy: 268 },
+  JZand:   { k: 'and', x: 180, y: 100, label: 'JZand', ins: ['dJZ', 'ZQ'], outs: ['JZAND'] },
+  JumpOR:  { k: 'or', x: 260, y: 80, label: 'JumpOR', ins: ['dJMP', 'JZAND'], outs: ['JUMP'] },
+  zIn:     { k: 'ztag', x: 126, y: 110, w: 42, text: 'Z', ins: ['ZQ'] },
+  counter: { k: 'counter', x: 400, y: 380, w: 100, h: 200, title: 'Counter', ins: ['RUNCLK', 'RESET', 'JUMP', 'DQ'], outs: ['PC'],
+             pins: [[405, 409, 'Clock', 'start'], [430, 393, 'Reset'], [470, 393, 'Jump'], [450, 573, 'J'], [494, 404, 'PC', 'end']] },
+  notProg: { k: 'not', x: 560, y: 440, ins: ['PROG'], outs: ['NPROG'] },
+  IM:      { k: 'mem', x: 610, y: 120, w: 140, h: 240, title: 'Instruction Memory', mem: 'im', ty: 137, rows: 146,
+             ins: ['PC', 'PROG', 'NPROG', 'OP'], outs: ['IQ'],
+             pins: [[616, 169, 'A', 'start'], [616, 334, 'D', 'start'], [650, 354, 'Write'], [700, 354, 'Read'], [744, 169, 'Q', 'end']] },
+  DM:      { k: 'mem', x: 610, y: 480, w: 140, h: 240, title: 'Data Memory', mem: 'dm', ty: 510, rows: 516,
+             ins: ['PC', 'PROG', 'NPROG', 'VAL'], outs: ['DQ'],
+             pins: [[616, 529, 'A', 'start'], [616, 694, 'D', 'start'], [650, 493, 'Write'], [700, 493, 'Read'], [744, 529, 'Q', 'end']] },
+  decoder: { k: 'decoder', x: 790, y: 80, w: 100, h: 220, title: 'Decoder', ins: ['IQ'],
+             outs: ['dEND', 'dSUB', 'dADD', 'dOUT', 'dLDA', 'dLDO', 'dJMP', 'dJZ'],
+             pins: [[796, 169, 'I', 'start'], [820, 93, 'JMP'], [850, 93, 'JZ'], [884, 104, 'END', 'end'], [884, 144, 'SUB', 'end'],
+                    [884, 164, 'ADD', 'end'], [884, 214, 'OUT', 'end'], [884, 269, 'LDA', 'end'], [884, 289, 'LDO', 'end']] },
+  EndClick:{ k: 'and', x: 960, y: 50, label: 'EndClick', ins: ['RUNCLK', 'dEND'], outs: ['ENDCLK'] },
+  AddSub:  { k: 'or', x: 930, y: 150, label: 'AddSub', lp: 'below', ins: ['dSUB', 'dADD'], outs: ['ADDSUB'] },
+  bRegSve: { k: 'and', x: 1010, y: 140, label: 'bRegSve', lp: 'below', ins: ['RUNCLK', 'ADDSUB'], outs: ['BREG'] },
+  aluOutRegSve: { k: 'and', x: 1010, y: 200, label: 'aluOutRegSve', lp: 'below', ins: ['RUNCLK', 'dOUT'], outs: ['OREG'] },
+  orA:     { k: 'or', x: 930, y: 275, ins: ['dLDA', 'dLDO'], outs: ['ORA'] },
+  aRegSve: { k: 'and', x: 1010, y: 265, label: 'aRegSve', lp: 'below', ins: ['RUNCLK', 'ORA'], outs: ['AREG'] },
+  subL:    { k: 'latch', x: 1100, y: 105, w: 90, h: 50, title: 'Sub Latch', ins: ['dSUB', 'BREG'], outs: ['SUBQ'],
+             fmt: v => (v ? '1 · sub' : '0 · add') },
+  aSel:    { k: 'mux', x: 795, y: 340, w: 90, h: 160, title: 'A Select', ins: ['DQ', 'OUTR', 'dLDO'], outs: ['ASEL'] },
+  regA:    { k: 'reg', x: 930, y: 340, w: 90, h: 110, title: 'Reg A', ins: ['ASEL', 'AREG'], outs: ['RA'] },
+  regB:    { k: 'reg', x: 870, y: 560, w: 90, h: 110, title: 'Reg B', ins: ['DQ', 'BREG'], outs: ['RB'] },
+  alu:     { k: 'alu', x: 1060, y: 380, w: 90, h: 220, title: 'ALU', ins: ['RA', 'RB', 'SUBQ'], outs: ['ALU', 'aN', 'aV', 'aZ'] },
+  outReg:  { k: 'reg', x: 1200, y: 380, w: 90, h: 110, title: 'Output', title2: 'Register', ins: ['ALU', 'OREG'], outs: ['OUTR'] },
+  nL:      { k: 'latch', x: 1200, y: 505, w: 90, h: 50, title: 'N Latch', ins: ['aN', 'OREG'], outs: ['NQ'] },
+  vL:      { k: 'latch', x: 1200, y: 575, w: 90, h: 50, title: 'V Latch', ins: ['aV', 'OREG'], outs: ['VQ'] },
+  zL:      { k: 'latch', x: 1200, y: 645, w: 90, h: 50, title: 'Z Latch', ins: ['aZ', 'OREG'], outs: ['ZQ'] },
+  segDec:  { k: 'segdec', x: 1320, y: 240, w: 80, h: 90, ins: ['OUTR'], outs: ['SEG'] },
+  disp:    { k: 'display', x: 1325, y: 70, w: 70, h: 140, ins: ['SEG'] },
+  ledN:    { k: 'led', x: 1320, y: 520, label: 'Negative', ins: ['NQ'] },
+  ledV:    { k: 'led', x: 1320, y: 590, label: 'Overflow', ins: ['VQ'] },
+  zOut:    { k: 'ztag', x: 1302, y: 660, w: 60, text: 'Z → JZand', ins: ['ZQ'] },
+};
+
+/* wires: each net is a list of polylines; the first starts at the driver, the others branch off */
+const R = {
+  MCLK:   [[[54, 360], [150, 360]]],
+  RUN:    [[[54, 420], [75, 420], [75, 380], [90, 380]], [[75, 420], [75, 430], [150, 430]]],
+  NRUN:   [[[120, 380], [150, 380]]],
+  CLK:    [[[54, 470], [110, 470], [110, 450], [150, 450]]],
+  MM:     [[[190, 370], [200, 370], [200, 405], [210, 405]]],
+  AM:     [[[190, 440], [200, 440], [200, 425], [210, 425]]],
+  CLKSEL: [[[250, 415], [340, 415]]],
+  NHALT:  [[[320, 300], [320, 395], [340, 395]]],
+  RUNCLK: [[[380, 405], [400, 405]], [[390, 405], [390, 70], [990, 70], [990, 255], [1010, 255]],
+           [[940, 70], [940, 40], [960, 40]], [[990, 130], [1010, 130]], [[990, 190], [1010, 190]]],
+  RESET:  [[[54, 260], [100, 260], [100, 235], [130, 235]], [[100, 260], [100, 330], [430, 330], [430, 380]], [[100, 275], [140, 275]]],
+  NRESET: [[[160, 235], [210, 235]]],
+  HWRITE: [[[180, 265], [210, 265]]],
+  HALT:   [[[300, 235], [320, 235], [320, 270]]],
+  ENDCLK: [[[1000, 50], [1010, 50], [1010, 14], [120, 14], [120, 255], [140, 255]]],
+  dJMP:   [[[820, 80], [820, 40], [250, 40], [250, 70], [260, 70]]],
+  dJZ:    [[[850, 80], [850, 28], [170, 28], [170, 90], [180, 90]]],
+  JZAND:  [[[220, 100], [240, 100], [240, 90], [260, 90]]],
+  JUMP:   [[[300, 80], [470, 80], [470, 380]]],
+  ZQ:     [[[1290, 660], [1302, 660]], [[168, 110], [180, 110]]],
+  PROG:   [[[54, 190], [540, 190], [540, 410], [650, 410], [650, 360]], [[650, 410], [650, 480]], [[550, 410], [550, 440], [560, 440]]],
+  NPROG:  [[[590, 440], [700, 440], [700, 360]], [[700, 440], [700, 480]]],
+  PC:     [[[500, 400], [520, 400], [520, 165], [610, 165]], [[520, 400], [520, 525], [610, 525]]],
+  OP:     [[[580, 330], [610, 330]]],
+  VAL:    [[[54, 690], [610, 690]]],
+  IQ:     [[[750, 165], [790, 165]]],
+  DQ:     [[[750, 525], [765, 525], [765, 370], [795, 370]], [[765, 525], [765, 745], [450, 745], [450, 580]], [[765, 590], [870, 590]]],
+  dEND:   [[[890, 100], [915, 100], [915, 60], [960, 60]]],
+  dSUB:   [[[890, 140], [930, 140]], [[905, 140], [905, 112], [1085, 112], [1085, 120], [1100, 120]]],
+  dADD:   [[[890, 160], [930, 160]]],
+  dOUT:   [[[890, 210], [1010, 210]]],
+  dLDA:   [[[890, 265], [930, 265]]],
+  dLDO:   [[[890, 285], [930, 285]], [[905, 285], [905, 315], [840, 315], [840, 340]]],
+  ADDSUB: [[[970, 150], [1010, 150]]],
+  ORA:    [[[970, 275], [1010, 275]]],
+  BREG:   [[[1050, 140], [1100, 140]], [[1070, 140], [1070, 322], [1030, 322], [1030, 540], [915, 540], [915, 560]]],
+  OREG:   [[[1050, 200], [1185, 200], [1185, 680], [1200, 680]], [[1185, 360], [1245, 360], [1245, 380]],
+           [[1185, 540], [1200, 540]], [[1185, 610], [1200, 610]]],
+  AREG:   [[[1050, 265], [1060, 265], [1060, 305], [975, 305], [975, 340]]],
+  SUBQ:   [[[1190, 120], [1205, 120], [1205, 345], [1105, 345], [1105, 380]]],
+  ASEL:   [[[885, 370], [930, 370]]],
+  RA:     [[[1020, 370], [1045, 370], [1045, 410], [1060, 410]]],
+  RB:     [[[960, 590], [1045, 590], [1045, 550], [1060, 550]]],
+  ALU:    [[[1150, 410], [1200, 410]]],
+  aN:     [[[1150, 520], [1200, 520]]],
+  aV:     [[[1150, 545], [1170, 545], [1170, 590], [1200, 590]]],
+  aZ:     [[[1150, 570], [1160, 570], [1160, 660], [1200, 660]]],
+  OUTR:   [[[1290, 410], [1385, 410], [1385, 330]], [[1385, 410], [1385, 760], [780, 760], [780, 470], [795, 470]]],
+  NQ:     [[[1290, 520], [1310, 520]]],
+  VQ:     [[[1290, 590], [1310, 590]]],
+  SEG:    [[[1360, 240], [1360, 210]]],
+};
+const TAGS = [
+  { n: 'PC', x: 565, y: 151 },
+  { n: 'IQ', x: 770, y: 150, stack: true },
+  { n: 'DQ', x: 828, y: 578 },
+  { n: 'ASEL', x: 907, y: 355, stack: true, name: 'Y' },
+];
+
+/* ================= geometry ================= */
+const seglen = (a, b) => Math.abs(b[0] - a[0]) + Math.abs(b[1] - a[1]);
+function plen(p) { let L = 0; for (let i = 1; i < p.length; i++) L += seglen(p[i - 1], p[i]); return L; }
+function locate(pt, p) {
+  let acc = 0;
+  for (let i = 1; i < p.length; i++) {
+    const a = p[i - 1], b = p[i];
+    if (pt[0] >= Math.min(a[0], b[0]) - 0.5 && pt[0] <= Math.max(a[0], b[0]) + 0.5 &&
+        pt[1] >= Math.min(a[1], b[1]) - 0.5 && pt[1] <= Math.max(a[1], b[1]) + 0.5) return acc + seglen(a, pt);
+    acc += seglen(a, b);
+  }
+  return -1;
+}
+function pointAt(p, s) {
+  for (let i = 1; i < p.length; i++) {
+    const a = p[i - 1], b = p[i], L = seglen(a, b);
+    if (s <= L || i === p.length - 1) { const f = L ? Math.min(1, Math.max(0, s / L)) : 0; return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f]; }
+    s -= L;
+  }
+  return p[p.length - 1];
+}
+const pd = p => 'M' + p.map(q => q[0] + ' ' + q[1]).join('L');
+const GEO = {};
+ALL.forEach(n => {
+  const polys = R[n] || [], g = [];
+  polys.forEach((p, i) => {
+    let off = 0, branch = false;
+    for (let j = 0; j < i; j++) { const d = locate(p[0], polys[j]); if (d >= 0) { off = g[j].off + d; branch = true; break; } }
+    g.push({ p, L: plen(p), off, branch });
+  });
+  g.total = g.reduce((m, q) => Math.max(m, q.off + q.L), 0);
+  GEO[n] = g;
+});
+const DRIVER = {}, SINKS = {};
+Object.keys(EL).forEach(id => {
+  const e = EL[id];
+  (e.outs || []).forEach(n => { DRIVER[n] = id; });
+  (e.ins || []).forEach(n => { (SINKS[n] = SINKS[n] || []).push(id); });
+});
+
+/* ================= programs ================= */
+const MODES = [
+  { id: 'mix', label: '2 + 3 + 1 − 4', name: '2 + 3 + 1 − 4', rows: [[0, 2], [1, 3], [14, 0], [3, 0], [1, 1], [14, 0], [3, 0], [2, 4], [14, 0], [15, 0]],
+    desc: 'Back-to-back sums: OUT saves each answer and LDO brings it back into Reg A. The display shows 5, then 6, then 2.' },
+  { id: 'countdown', label: 'Count 3 → 0', name: 'the countdown', rows: [[0, 3], [14, 0], [8, 7], [3, 0], [2, 1], [14, 0], [6, 2], [15, 0]],
+    desc: 'A loop: JMP goes back to row 0010, and JZ ends the loop once the saved result is 0. The display shows 3, 2, 1, 0.' },
+  { id: 'jumps', label: 'JMP and JZ', name: 'the jump demo', rows: [[0, 1], [6, 3], [1, 5], [14, 0], [8, 10], [2, 1], [14, 0], [8, 10], [1, 5], [14, 0], [15, 0]],
+    desc: 'JMP always jumps. JZ jumps only when the last saved result was 0: the first JZ falls through, the second jumps. The skipped ADD 5 rows never run, so the display shows 1 and 0, never 6.' },
+];
+const EXAMPLES = [
+  { id: 'sum', name: '2 + 3 + 4', label: '2 + 3 + 4 (the recorded run)', rows: [[0, 2], [1, 3], [14, 0], [3, 0], [1, 4], [14, 0], [15, 0]] },
+  { id: 'sub', name: '5 − 2', label: '5 − 2', rows: [[0, 5], [2, 2], [14, 0], [15, 0]] },
+  { id: 'neg', name: '2 − 5', label: '2 − 5 (a negative answer)', rows: [[0, 2], [2, 5], [14, 0], [15, 0]] },
+  { id: 'blinker', name: 'the blinker', label: 'Blinker 1, 0, 1… (endless JMP loop)', rows: [[0, 1], [14, 0], [0, 0], [14, 0], [6, 0]] },
+].concat(MODES.map(m => ({ id: m.id, name: m.name, label: m.label, rows: m.rows })));
+const STORE = 'turbo-cpu-v2';
+const pad16 = rows => rows.concat(new Array(16 - rows.length).fill(null));
+function fromRows(rows, showProg) {          // editor rows (null = empty) → program
+  let last = -1;
+  rows.forEach((r, i) => { if (r) last = i; });
+  const used = rows.slice(0, last + 1).map(r => r ? [r[0], r[1]] : [0, 0]);
+  const key = JSON.stringify(used);
+  const md = MODES.find(m => JSON.stringify(m.rows) === key);
+  const ex = EXAMPLES.find(e => JSON.stringify(e.rows) === key);
+  return { mode: md ? md.id : 'custom', rows: used, edit: rows.slice(0, 16), name: md ? md.name : ex ? ex.name : '', showProg: !!showProg,
+    desc: md ? md.desc : 'Your own program' + (ex ? ': ' + ex.label + '.' : '.') + ' Use Edit program to change it.' };
+}
+let SHOWPROG = false, CUSTOM = pad16(EXAMPLES[0].rows);
+function modeProgram(id) { const m = MODES.find(x => x.id === id); return fromRows(pad16(m.rows), SHOWPROG); }
+function loadSaved() {
+  try {
+    const j = JSON.parse(localStorage.getItem(STORE) || 'null');
+    if (j) {
+      SHOWPROG = !!j.showProg;
+      if (Array.isArray(j.custom) && j.custom.length === 16) CUSTOM = j.custom.map(r => (Array.isArray(r) && OPN[r[0]] !== undefined && r[1] >= 0 && r[1] < 16 ? r : null));
+    }
+    const h = location.hash.slice(1);
+    if (MODES.some(m => m.id === h)) return modeProgram(h);
+    const ex = h && EXAMPLES.find(e => e.id === h);
+    if (ex) return fromRows(pad16(ex.rows), SHOWPROG);
+    if (j && j.mode === 'custom') { const p = fromRows(CUSTOM, SHOWPROG); if (p.rows.length) return p; }
+    if (j && MODES.some(m => m.id === j.mode)) return modeProgram(j.mode);
+  } catch (e) { /* storage not available: use the default */ }
+  return modeProgram('mix');
+}
+function save() { try { localStorage.setItem(STORE, JSON.stringify({ mode: PROGRAM.mode, custom: CUSTOM, showProg: SHOWPROG })); } catch (e) { /* ignore */ } }
+let PROGRAM = loadSaved();
+let F = [], RESULT = null;
+
+/* context: the inputs a step reads from, shown with a dotted glow */
+function ctxOf(fr) {
+  const rev = new Set(fr.rev), ctx = new Set(fr.xctx);
+  fr.rev.forEach(n => {
+    const id = DRIVER[n], e = EL[id], ins = e.ins || [];
+    const un = ins.filter(i => !rev.has(i));
+    if (e.k === 'and') un.forEach(i => { if (fr.vals[i]) ctx.add(i); });
+    else if (e.k === 'reg' || e.k === 'latch') { if (!rev.has(ins[0])) ctx.add(ins[0]); }
+    else if (e.k === 'alu') un.forEach(i => ctx.add(i));
+    else if (e.k === 'mux') { const sel = fr.vals.dLDO ? 'OUTR' : 'DQ'; if (!rev.has(sel)) ctx.add(sel); if (fr.vals.dLDO && !rev.has('dLDO')) ctx.add('dLDO'); }
+    else if (e.k === 'mem') { if (!rev.has('PC')) ctx.add('PC'); }
+    else if (e.k === 'decoder') { if (!rev.has('IQ')) ctx.add('IQ'); }
+    else if (e.k === 'segdec') { if (!rev.has('OUTR')) ctx.add('OUTR'); }
+    else if (e.k === 'counter') { if (fr.vals.RESET && !rev.has('RESET')) ctx.add('RESET'); }
+  });
+  return Array.from(ctx).filter(n => !rev.has(n));
+}
+
+/* timing: each changed wire starts when the wires feeding its gate have arrived */
+const VBASE = 520, DMIN = 0.35, DMAX = 1.2, GATE = 0.14;
+function schedule(fr) {
+  const rev = new Set(fr.rev), T1 = {}, items = [];
+  let pending = fr.rev.slice(), guard = 0;
+  const place = (n, t0) => {
+    const g = GEO[n], dur = Math.min(DMAX, Math.max(DMIN, g.total / VBASE)), v = g.total / dur || 1;
+    T1[n] = t0 + dur;
+    items.push({ n, t0, t1: t0 + dur, polys: g.map(q => ({ q, a: t0 + q.off / v, b: t0 + (q.off + q.L) / v })) });
+  };
+  while (pending.length && guard++ < 80) {
+    const next = [];
+    pending.forEach(n => {
+      const ins = (EL[DRIVER[n]].ins || []).filter(i => rev.has(i) && i !== n);
+      if (ins.every(i => i in T1)) place(n, ins.length ? Math.max.apply(null, ins.map(i => T1[i])) + GATE : 0);
+      else next.push(n);
+    });
+    if (next.length === pending.length) { place(next[0], Math.max(0, ...Object.values(T1))); next.shift(); }
+    pending = next;
+  }
+  items.sort((a, b) => a.t0 - b.t0);
+  return items;
+}
+
+/* ================= drawing ================= */
+const NS = 'http://www.w3.org/2000/svg';
+const svg = document.getElementById('cv');
+function S(tag, attrs, parent) {
+  const e = document.createElementNS(NS, tag);
+  if (attrs) Object.keys(attrs).forEach(k => e.setAttribute(k, attrs[k]));
+  if (parent) parent.appendChild(e);
+  return e;
+}
+function TX(x, y, s, cls, parent, anchor) {
+  const t = S('text', { x, y, class: cls, 'text-anchor': anchor || 'middle' }, parent);
+  t.textContent = s;
+  return t;
+}
+const defs = S('defs', null, svg);
+const pat = S('pattern', { id: 'dots', width: 20, height: 20, patternUnits: 'userSpaceOnUse' }, defs);
+S('circle', { cx: 10, cy: 10, r: 1.1, class: 'gdot' }, pat);
+S('rect', { x: 0, y: 0, width: 1420, height: 780, fill: 'url(#dots)' }, svg);
+TX(26, 58, 'MAIN TAB', 't-wm', svg, 'start');
+const ST = S('g', { class: 'status' }, svg);
+TX(130, 530, 'TICKS IN RUN', 't-wm', ST, 'start');
+const stTicks = TX(130, 562, '0', 't-big', ST, 'start');
+TX(130, 604, 'CLOCK SOURCE', 't-wm', ST, 'start');
+const stClk = TX(130, 630, 'Manual Clock', 't-stat', ST, 'start');
+const LW = S('g', null, svg), LF = S('g', null, svg), LE = S('g', null, svg), LT = S('g', null, svg);
+
+const NETG = {};
+ALL.forEach(n => {
+  const g = S('g', { class: 'net cat-' + cat(n) + (W(n) > 1 ? ' bus' : '') }, LW);
+  const title = S('title', null, g);
+  GEO[n].forEach(q => S('path', { d: pd(q.p), class: 'halo' }, g));
+  GEO[n].forEach(q => S('path', { d: pd(q.p), class: 'w' }, g));
+  GEO[n].forEach(q => { if (q.branch) S('circle', { cx: q.p[0][0], cy: q.p[0][1], r: W(n) > 1 ? 4.6 : 3.3, class: 'dot' }, g); });
+  NETG[n] = { g, title };
+});
+
+let EV = {}, WV = {}, MEM = { im: [], dm: [], w: [] };
+const ELG = {};
+function mk(id, e, extra) {
+  const g = S('g', { class: 'el k-' + e.k + (extra ? ' ' + extra : '') }, LE);
+  ELG[id] = { g, e, upd: null };
+  return g;
+}
+function pinLabels(g, list) { (list || []).forEach(p => TX(p[0], p[1], p[2], 't-pin', g, p[3])); }
+function gateLabel(g, e) {
+  if (!e.label) return;
+  if (e.lp === 'below') TX(e.x + 20, e.y + 31, e.label, 't-gate', g);
+  else TX(e.x + 20, e.y - 24, e.label, 't-gate', g);
+}
+const SEGP = ['M1346 108H1374', 'M1377 111V137', 'M1377 143V169', 'M1346 172H1374', 'M1343 143V169', 'M1343 111V137', 'M1346 140H1374'];
+
+Object.keys(EL).forEach(id => {
+  const e = EL[id], k = e.k;
+  if (k === 'pin' || k === 'clock') {
+    const g = mk(id, e, cat(e.outs[0]) === 'clk' ? 'cat-clk' : '');
+    TX(e.x, e.y - 15, e.label, 't-pinlab', g, 'start');
+    S('rect', { x: e.x, y: e.y - 10, width: 28, height: 20, rx: 4, class: 'pinbox' }, g);
+    if (k === 'clock') {
+      S('path', { d: 'M' + (e.x + 4) + ' ' + (e.y + 5) + 'h5v-10h7v10h7v-10h2', class: 'wave' }, g);
+      ELG[id].upd = () => g.classList.toggle('on', !!EV.CLK);
+    } else {
+      const t = TX(e.x + 14, e.y + 4, '0', 't-pinval', g);
+      ELG[id].upd = () => { const v = EV[e.outs[0]]; g.classList.toggle('on', !!v); t.textContent = v; };
+    }
+  } else if (k === 'bank') {
+    const g = mk(id, e);
+    TX(e.x, e.y - 48, e.label, 't-pinlab', g, 'start');
+    const cells = [];
+    for (let b = 3; b >= 0; b--) {
+      const cy = e.y - 40 + (3 - b) * 20;
+      const r = S('rect', { x: e.x, y: cy, width: 28, height: 20, rx: 2, class: 'cell' }, g);
+      const t = TX(e.x + 14, cy + 14, '0', 'ctxt', g);
+      cells.push({ b, r, t });
+    }
+    ELG[id].upd = () => {
+      const v = EV[e.outs[0]];
+      cells.forEach(c => { const on = (v >> c.b) & 1; c.r.classList.toggle('on', !!on); c.t.classList.toggle('on', !!on); c.t.textContent = on; });
+    };
+  } else if (k === 'and' || k === 'or' || k === 'not' || k === 'notd') {
+    const g = mk(id, e, cat(e.outs[0]) === 'clk' ? 'cat-clk' : '');
+    const x = e.x, y = e.y;
+    let d;
+    if (k === 'and') d = 'M' + x + ' ' + (y - 18) + 'H' + (x + 22) + 'A18 18 0 0 1 ' + (x + 22) + ' ' + (y + 18) + 'H' + x + 'Z';
+    else if (k === 'or') {
+      S('path', { d: 'M' + x + ' ' + (y - 10) + 'h7M' + x + ' ' + (y + 10) + 'h7', class: 'stub' }, g);
+      d = 'M' + x + ' ' + (y - 18) + 'Q' + (x + 24) + ' ' + (y - 18) + ' ' + (x + 40) + ' ' + y + 'Q' + (x + 24) + ' ' + (y + 18) + ' ' + x + ' ' + (y + 18) + 'Q' + (x + 9) + ' ' + y + ' ' + x + ' ' + (y - 18) + 'Z';
+    } else if (k === 'not') d = 'M' + x + ' ' + (y - 10) + 'L' + (x + 22) + ' ' + y + 'L' + x + ' ' + (y + 10) + 'Z';
+    else d = 'M' + (x - 10) + ' ' + y + 'L' + (x + 10) + ' ' + y + 'L' + x + ' ' + (y + 22) + 'Z';
+    S('path', { d, class: 'gate' }, g);
+    if (k === 'not') S('circle', { cx: x + 26, cy: y, r: 4, class: 'gate' }, g);
+    if (k === 'notd') S('circle', { cx: x, cy: y + 26, r: 4, class: 'gate' }, g);
+    gateLabel(g, e);
+    ELG[id].upd = () => g.classList.toggle('on', !!EV[e.outs[0]]);
+  } else if (k === 'latch') {
+    const g = mk(id, e, e.outs[0] === 'HALT' ? 'cat-halt' : '');
+    S('rect', { x: e.x, y: e.y, width: e.w, height: e.h, rx: 6, class: 'blk' }, g);
+    pinLabels(g, e.pins || [[e.x + 6, e.y + 19, 'D', 'start'], [e.x + 6, e.y + 39, 'W', 'start'], [e.x + e.w - 6, e.y + 19, 'Q', 'end']]);
+    const cx = e.x + e.w / 2 + 2;
+    TX(cx, e.ty || e.y + 21, e.title, 't-title s', g);
+    const vt = TX(cx, e.vy || e.y + 41, '0', 't-val', g);
+    ELG[id].upd = () => { const v = EV[e.outs[0]]; g.classList.toggle('on', !!v); vt.textContent = e.fmt ? e.fmt(v) : String(v); };
+  } else if (k === 'reg') {
+    const g = mk(id, e), cx = e.x + e.w / 2;
+    S('rect', { x: e.x, y: e.y, width: e.w, height: e.h, rx: 7, class: 'blk' }, g);
+    pinLabels(g, [[e.x + 6, e.y + 34, 'D', 'start'], [cx, e.y + 13, 'Write'], [e.x + e.w - 6, e.y + 34, 'Q', 'end']]);
+    if (e.title2) { TX(cx, e.y + 55, e.title, 't-title s', g); TX(cx, e.y + 67, e.title2, 't-title s', g); }
+    else TX(cx, e.y + 60, e.title, 't-title', g);
+    const vt = TX(cx, e.y + 94, '0000', 't-big', g);
+    ELG[id].upd = () => { vt.textContent = bits(EV[e.outs[0]]); };
+  } else if (k === 'counter') {
+    const g = mk(id, e);
+    S('rect', { x: e.x, y: e.y, width: e.w, height: e.h, rx: 7, class: 'blk' }, g);
+    pinLabels(g, e.pins);
+    TX(450, 450, 'Counter', 't-title', g);
+    const vt = TX(450, 486, '0000', 't-big', g);
+    TX(450, 508, 'steps on RunClk ↓', 't-small', g);
+    ELG[id].upd = () => { vt.textContent = bits(EV.PC); };
+  } else if (k === 'mem') {
+    const g = mk(id, e);
+    S('rect', { x: e.x, y: e.y, width: e.w, height: e.h, rx: 7, class: 'blk' }, g);
+    pinLabels(g, e.pins);
+    TX(e.x + e.w / 2, e.ty, e.title, 't-title', g);
+    const rows = [];
+    for (let i = 0; i < 8; i++) {
+      const y0 = e.rows + i * 23;
+      const r = S('rect', { x: e.x + 16, y: y0, width: e.w - 30, height: 21, rx: 4, class: 'mrow' }, g);
+      const ad = TX(e.x + 22, y0 + 15, bits(i), 't-maddr', g, 'start');
+      const val = TX(e.x + 62, y0 + 15, '0000', 't-mval', g, 'start');
+      const mn = TX(e.x + e.w - 20, y0 + 15, '', 't-mnem', g, 'end');
+      rows.push({ r, ad, val, mn });
+    }
+    ELG[id].upd = () => {
+      const m = MEM[e.mem], pc = WV.PC, wr = !!WV.PROG, base = pc >= 8 ? 8 : 0;   // 16 rows, shown 8 at a time
+      rows.forEach((R2, j) => {
+        const i = base + j;
+        R2.ad.textContent = bits(i);
+        R2.val.textContent = bits(m[i]);
+        R2.mn.textContent = !MEM.w[i] ? '·' : e.mem === 'im' ? (OPN[m[i]] || '?') : String(m[i]);
+        const c = i === pc;
+        R2.r.classList.toggle('cur', c); R2.r.classList.toggle('write', c && wr); R2.r.classList.toggle('read', c && !wr);
+      });
+    };
+  } else if (k === 'decoder') {
+    const g = mk(id, e);
+    S('rect', { x: e.x, y: e.y, width: e.w, height: e.h, rx: 7, class: 'blk' }, g);
+    pinLabels(g, e.pins);
+    TX(828, 126, 'Decoder', 't-title', g);
+    const mn = TX(828, 196, 'LDA', 't-big', g);
+    const code = TX(828, 214, '0000', 't-code', g);
+    ELG[id].upd = () => { mn.textContent = OPN[WV.IQ] || '—'; code.textContent = bits(WV.IQ); };
+  } else if (k === 'mux') {
+    const g = mk(id, e);
+    S('rect', { x: e.x, y: e.y, width: e.w, height: e.h, rx: 7, class: 'blk' }, g);
+    pinLabels(g, [[801, 374, 'VAL', 'start'], [801, 474, 'Out', 'start'], [840, 353, 'S'], [879, 374, 'Y', 'end']]);
+    TX(846, 480, 'MUX 2:1', 't-small', g);
+    TX(840, 494, 'A Select', 't-title', g);
+    const ml = S('path', { d: 'M824 370H868', class: 'muxl' }, g);
+    ELG[id].upd = () => { ml.setAttribute('d', WV.dLDO ? 'M824 470L868 370' : 'M824 370H868'); ml.classList.toggle('on', EV.ASEL !== 0); };
+  } else if (k === 'alu') {
+    const g = mk(id, e);
+    S('rect', { x: e.x, y: e.y, width: e.w, height: e.h, rx: 7, class: 'blk' }, g);
+    pinLabels(g, [[1066, 414, 'A', 'start'], [1066, 554, 'B', 'start'], [1105, 393, 'Sub'], [1144, 414, 'S', 'end'],
+                  [1144, 524, 'N', 'end'], [1144, 549, 'V', 'end'], [1144, 574, 'Z', 'end']]);
+    TX(1105, 440, 'ALU', 't-title', g);
+    const op = TX(1105, 462, 'A + B', 't-small', g);
+    const res = TX(1105, 492, '0000', 't-big', g);
+    const dec = TX(1105, 510, '', 't-small', g);
+    ELG[id].upd = () => {
+      op.textContent = WV.SUBQ ? 'A − B' : 'A + B';
+      res.textContent = bits(EV.ALU);
+      const s = signed(EV.ALU);
+      dec.textContent = 'signed ' + (s > 0 ? '+' + s : s < 0 ? '−' + (-s) : '0');
+    };
+  } else if (k === 'segdec') {
+    const g = mk(id, e);
+    S('rect', { x: e.x, y: e.y, width: e.w, height: e.h, rx: 7, class: 'blk' }, g);
+    pinLabels(g, [[1360, 253, 'a–g'], [1385, 323, 'X']]);
+    TX(1356, 282, '7-Seg', 't-title s', g);
+    TX(1356, 295, 'Decoder', 't-title s', g);
+  } else if (k === 'display') {
+    const g = mk(id, e);
+    S('rect', { x: e.x, y: e.y, width: e.w, height: e.h, rx: 8, class: 'dispbg' }, g);
+    const segs = SEGP.map(d => S('path', { d, class: 'sgm' }, g));
+    S('circle', { cx: 1384, cy: 176, r: 3, class: 'sgdp' }, g);
+    ELG[id].upd = () => { const v = WV.SEG; segs.forEach((p, j) => p.classList.toggle('on', !!((v >> (6 - j)) & 1))); };
+  } else if (k === 'led') {
+    const g = mk(id, e);
+    TX(e.x, e.y - 16, e.label, 't-pin', g);
+    S('circle', { cx: e.x, cy: e.y, r: 10, class: 'led' }, g);
+    ELG[id].upd = () => g.classList.toggle('on', !!WV[e.ins[0]]);
+  } else if (k === 'ztag') {
+    const g = mk(id, e);
+    const x = e.x, y = e.y, w = e.w;
+    S('path', { d: 'M' + x + ' ' + (y - 9) + 'H' + (x + w - 8) + 'L' + (x + w) + ' ' + y + 'L' + (x + w - 8) + ' ' + (y + 9) + 'H' + x + 'Z', class: 'ztag' }, g);
+    TX(x + 7, y + 3.5, e.text, 't-ztag', g, 'start');
+    ELG[id].upd = () => g.classList.toggle('on', !!WV.ZQ);
+  }
+});
+
+TAGS.forEach(t => {
+  const g = S('g', { class: 'vtag' }, LT);
+  if (t.stack) {
+    S('rect', { x: t.x - 16, y: t.y - 13, width: 32, height: 27, rx: 6 }, g);
+    TX(t.x, t.y - 2, t.name || NAME[t.n], 't-tagname', g);
+    t.vt = TX(t.x, t.y + 10, '0000', 't-tagval', g);
+  } else {
+    S('rect', { x: t.x - 28, y: t.y - 9, width: 56, height: 18, rx: 9 }, g);
+    TX(t.x - 21, t.y + 3.5, t.name || NAME[t.n], 't-tagname', g, 'start');
+    t.vt = TX(t.x + 22, t.y + 4, '0000', 't-tagval', g, 'end');
+  }
+  t.g = g;
+});
+
+/* ================= status on the schematic ================= */
+const $ = id => document.getElementById(id);
+let CUR = { tick: 0, rev: [], vals: {} };
+function renderSide() {
+  const auto = EV.RUN === 1;
+  stClk.textContent = !auto ? 'Manual Clock (by hand)' : EV.HALT ? 'Auto, but halted' : 'Auto, 1 tick per second';
+  stClk.classList.toggle('auto', auto && !EV.HALT); stClk.classList.toggle('halt', auto && !!EV.HALT);
+  stTicks.textContent = CUR.tick + (RESULT ? ' / ' + RESULT.ticks + (RESULT.ended === 'halt' ? '' : '+') : '');
+}
+function renderAll() {
+  ALL.forEach(n => {
+    const v = WV[n];
+    NETG[n].g.classList.toggle('on', v !== 0);
+    NETG[n].title.textContent = NAME[n] + ' = ' + fmtv(n, v);
+  });
+  Object.keys(ELG).forEach(id => { if (ELG[id].upd) ELG[id].upd(); });
+  TAGS.forEach(t => { t.vt.textContent = bits(WV[t.n]); t.g.classList.toggle('nz', WV[t.n] !== 0); });
+  renderSide();
+}
+
+/* ================= narration, timeline ================= */
+const PHASES = [['start', '', 'var(--line)'], ['prog', 'Program mode', 'var(--amber)'], ['switch', 'Reset', 'var(--line)'],
+  ['run', 'Run', 'var(--blue)'], ['halt', 'Halt', 'var(--red)'], ['stop', 'Stopped', 'var(--amber)']];
+const PHC = {}; PHASES.forEach(p => { PHC[p[0]] = p[2]; });
+const phBox = $('phases'), tkBox = $('ticks');
+let tickEls = [];
+function buildTimeline() {
+  phBox.textContent = ''; tkBox.textContent = '';
+  PHASES.forEach(p => {
+    const n = F.filter(f => f.phase === p[0]).length;
+    if (!n) return;
+    const first = F.findIndex(f => f.phase === p[0]);
+    const s = document.createElement(p[1] ? 'button' : 'span');
+    s.style.flex = n + ' 1 0'; s.style.setProperty('--ph', p[2]); s.textContent = p[1];
+    if (p[1]) { s.type = 'button'; s.title = 'Jump to ' + p[1]; s.addEventListener('click', () => go(first)); }
+    phBox.appendChild(s);
+  });
+  tickEls = F.map((f, i) => {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'tick'; b.tabIndex = -1; b.style.setProperty('--ph', PHC[f.phase]);
+    b.title = (i + 1) + '. ' + f.title; b.setAttribute('aria-label', 'Step ' + (i + 1) + ': ' + f.title);
+    b.addEventListener('click', () => go(i));
+    tkBox.appendChild(b);
+    return b;
+  });
+}
+function caption(fr, k) {
+  $('cTag').textContent = fr.tag;
+  $('cCount').textContent = 'Step ' + (k + 1) + ' of ' + F.length;
+  $('cTitle').textContent = fr.title;
+  $('cText').textContent = fr.text;
+  const box = $('cPath'); box.textContent = '';
+  const its = fr.items.slice(0, 9);
+  its.forEach((it, i) => {
+    if (i) { const a = document.createElement('span'); a.className = 'arr'; a.textContent = '→'; box.appendChild(a); }
+    const c = document.createElement('span'); c.className = 'chip';
+    const v = fr.vals[it.n];
+    c.style.setProperty('--c', v || W(it.n) > 1 ? CATC[cat(it.n)] : 'var(--wire)');
+    const b = document.createElement('b'); c.appendChild(b);
+    c.appendChild(document.createTextNode(NAME[it.n] + ' ' + (W(it.n) === 1 ? (v ? '↑' : '↓') : fmtv(it.n, v))));
+    box.appendChild(c);
+  });
+  if (fr.items.length > 9) { const a = document.createElement('span'); a.className = 'arr'; a.textContent = '+' + (fr.items.length - 9) + ' more'; box.appendChild(a); }
+  tickEls.forEach((b, i) => { b.classList.toggle('cur', i === k); b.classList.toggle('done', i < k); });
+}
+
+/* ================= animation ================= */
+const REDUCED = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+let SPEED = 1, focusOn = true, idx = 0, playing = false, holdT = 0, A = null;
+
+function setFrameClasses(fr, k) {
+  const rev = new Set(fr.rev), ctx = new Set(fr.ctx), inv = new Set();
+  ALL.forEach(n => { NETG[n].g.classList.toggle('chg', rev.has(n)); NETG[n].g.classList.toggle('ctx', ctx.has(n)); });
+  fr.rev.concat(fr.ctx).forEach(n => { inv.add(DRIVER[n]); (SINKS[n] || []).forEach(s => inv.add(s)); });
+  fr.xflash.forEach(id => inv.add(id));
+  Object.keys(ELG).forEach(id => { ELG[id].g.classList.toggle('inv', inv.has(id)); ELG[id].g.classList.remove('saved', 'fl-write', 'fl-save', 'fl-read'); });
+  TAGS.forEach(t => t.g.classList.toggle('inv', rev.has(t.n) || ctx.has(t.n)));
+  svg.classList.toggle('focus', focusOn && k > 0 && (rev.size + ctx.size) > 0);
+}
+function flash(id, cls) {
+  const g = ELG[id] && ELG[id].g; if (!g) return;
+  g.classList.remove(cls); void g.getBoundingClientRect(); g.classList.add(cls);
+  setTimeout(() => g.classList.remove(cls), 1050);
+}
+function onStart(fr, n) {
+  EV[n] = fr.vals[n];
+  const d = EL[DRIVER[n]];
+  if (d && (d.k === 'reg' || d.k === 'latch' || d.k === 'counter')) ELG[DRIVER[n]].g.classList.add('saved');
+}
+function onEnd(fr, n) {
+  WV[n] = fr.vals[n];
+  const isWrite = !!fr.vals.PROG && (n === 'OP' || n === 'VAL' || n === 'PC');
+  if (isWrite) MEM = fr.memAfter;
+  (SINKS[n] || []).forEach(s => {
+    const e = EL[s];
+    if (e.k === 'mem') { if (isWrite) flash(s, 'fl-write'); else if (n === 'PC' || n === 'NPROG') flash(s, 'fl-read'); }
+    else if ((e.k === 'reg' || e.k === 'latch') && e.ins[1] === n && fr.vals[n]) flash(s, 'fl-save');
+  });
+}
+function clearOverlays() { while (LF.firstChild) LF.removeChild(LF.firstChild); }
+function stopAnim() { if (A) { cancelAnimationFrame(A.raf); A = null; } clearOverlays(); }
+function finishFrame(fr) {
+  stopAnim();
+  EV = Object.assign({}, fr.vals); WV = Object.assign({}, fr.vals); MEM = fr.memAfter;
+  renderAll();
+  if (playing) {
+    clearTimeout(holdT);
+    holdT = setTimeout(() => { if (idx < F.length - 1) go(idx + 1); else setPlaying(false); }, 1500 / SPEED);
+  }
+}
+function startAnim(fr) {
+  const items = fr.items.map(it => {
+    const v = fr.vals[it.n], color = v ? CATC[cat(it.n)] : 'var(--wire)', bus = W(it.n) > 1;
+    return Object.assign({}, it, { s: false, e: false, polys: it.polys.map(pq => {
+      const path = S('path', { d: pd(pq.q.p), class: 'flow' + (bus ? ' bus' : '') }, LF);
+      path.style.stroke = color; path.style.strokeDasharray = pq.q.L + ' ' + pq.q.L; path.style.strokeDashoffset = pq.q.L;
+      const head = S('circle', { r: bus ? 5.6 : 4.4, class: 'head' }, LF);
+      head.style.stroke = color; head.style.color = color; head.style.display = 'none';
+      return Object.assign({}, pq, { path, head });
+    }) });
+  });
+  A = { fr, items, t0: performance.now(), raf: 0, flashed: false };
+  const tick = now => {
+    if (!A) return;
+    const t = (now - A.t0) / 1000 * SPEED;
+    let dirty = false;
+    if (!A.flashed && t > 0.1) { A.flashed = true; fr.xflash.forEach(id => flash(id, id === 'IM' || id === 'DM' ? 'fl-write' : 'fl-save')); }
+    A.items.forEach(it => {
+      if (!it.s && t >= it.t0) { it.s = true; onStart(fr, it.n); dirty = true; }
+      if (it.e) return;
+      it.polys.forEach(pq => {
+        const p = Math.min(1, Math.max(0, (t - pq.a) / Math.max(1e-6, pq.b - pq.a)));
+        pq.path.style.strokeDashoffset = pq.q.L * (1 - p);
+        if (p > 0 && p < 1) { const xy = pointAt(pq.q.p, pq.q.L * p); pq.head.setAttribute('cx', xy[0]); pq.head.setAttribute('cy', xy[1]); pq.head.style.display = ''; }
+        else pq.head.style.display = 'none';
+      });
+      if (t >= it.t1) {
+        it.e = true; onEnd(fr, it.n); dirty = true;
+        it.polys.forEach(pq => { pq.path.remove(); pq.head.remove(); });
+      }
+    });
+    if (dirty) renderAll();
+    if (t >= fr.tEnd + 0.05) finishFrame(fr);
+    else A.raf = requestAnimationFrame(tick);
+  };
+  A.raf = requestAnimationFrame(tick);
+}
+function go(k) {
+  k = Math.max(0, Math.min(F.length - 1, k));
+  stopAnim(); clearTimeout(holdT);
+  idx = k; CUR = F[k];
+  const fr = F[k], prev = k > 0 ? F[k - 1] : null;
+  EV = Object.assign({}, prev ? prev.vals : fr.vals); WV = Object.assign({}, EV);
+  MEM = prev ? prev.memAfter : fr.memAfter;
+  setFrameClasses(fr, k);
+  caption(fr, k);
+  renderAll();
+  follow(fr);
+  if (!prev || REDUCED) {
+    if (prev) fr.xflash.forEach(id => flash(id, id === 'IM' || id === 'DM' ? 'fl-write' : 'fl-save'));
+    finishFrame(fr);
+  } else startAnim(fr);
+}
+
+const WRAP = $('svgwrap');
+function follow(fr) {
+  if (WRAP.scrollWidth <= WRAP.clientWidth + 2) return;
+  let lo = Infinity, hi = -Infinity;
+  fr.rev.forEach(n => (GEO[n] || []).forEach(q => q.p.forEach(pt => { lo = Math.min(lo, pt[0]); hi = Math.max(hi, pt[0]); })));
+  fr.xflash.forEach(id => { const e = EL[id]; if (e) { lo = Math.min(lo, e.x); hi = Math.max(hi, e.x + (e.w || 40)); } });
+  if (!isFinite(lo)) return;
+  const sc = WRAP.scrollWidth / 1420, view = WRAP.clientWidth;
+  const left = (hi - lo) * sc > view - 40 ? lo * sc - 20 : (lo + hi) / 2 * sc - view / 2;
+  WRAP.scrollTo({ left: Math.max(0, left), behavior: REDUCED ? 'auto' : 'smooth' });
+}
+
+/* ================= controls ================= */
+function setPlaying(on) {
+  playing = on;
+  $('playLbl').textContent = on ? 'Pause' : 'Play';
+  $('playIco').innerHTML = on ? '<path d="M3 2h4v12H3zM9 2h4v12H9z"/>' : '<path d="M4 2v12l10-6z"/>';
+  if (!on) clearTimeout(holdT);
+}
+function togglePlay() {
+  if (playing) { setPlaying(false); return; }
+  setPlaying(true);
+  if (idx >= F.length - 1) go(0); else if (!A) go(idx + 1);
+}
+function toggleFocus() {
+  focusOn = !focusOn;
+  $('bFocus').setAttribute('aria-pressed', String(focusOn));
+  setFrameClasses(F[idx], idx);
+}
+$('bStop').addEventListener('click', () => { setPlaying(false); go(0); });
+$('bPrev').addEventListener('click', () => go(idx - 1));
+$('bNext').addEventListener('click', () => go(idx + 1));
+$('bReplay').addEventListener('click', () => go(idx));
+$('bPlay').addEventListener('click', togglePlay);
+$('bFocus').addEventListener('click', toggleFocus);
+document.querySelectorAll('.speed button').forEach(b => b.addEventListener('click', () => {
+  SPEED = parseFloat(b.dataset.s);
+  document.querySelectorAll('.speed button').forEach(o => o.setAttribute('aria-checked', String(o === b)));
+}));
+document.addEventListener('keydown', e => {
+  if (e.altKey || e.ctrlKey || e.metaKey || $('ed').open) return;
+  const tg = e.target && e.target.tagName;
+  const onCtl = tg === 'BUTTON' || tg === 'INPUT' || tg === 'A' || tg === 'SELECT';
+  switch (e.key) {
+    case 'ArrowRight': case 'PageDown': e.preventDefault(); go(idx + 1); break;
+    case 'ArrowLeft': case 'PageUp': e.preventDefault(); go(idx - 1); break;
+    case ' ': case 'Enter': if (onCtl) return; e.preventDefault(); go(idx + 1); break;
+    case 'Home': e.preventDefault(); setPlaying(false); go(0); break;
+    case 'End': e.preventDefault(); setPlaying(false); go(F.length - 1); break;
+    case 'p': case 'P': togglePlay(); break;
+    case 'r': case 'R': go(idx); break;
+    case 'f': case 'F': toggleFocus(); break;
+    case 's': case 'S': setPlaying(false); go(0); break;
+    case 'e': case 'E': e.preventDefault(); openEditor(); break;
+    default: break;
+  }
+});
+
+
+/* ================= program editor ================= */
+const USESN = BUILD.USESN;
+const MEAN = { 0: n => 'Reg A = ' + n, 1: n => 'Reg B = ' + n + ', ALU shows A + B', 2: n => 'Reg B = ' + n + ', ALU shows A − B', 3: () => 'Reg A = last result (Output Register)',
+  6: n => 'go to row ' + bits(n), 8: n => 'if Z = 1, go to row ' + bits(n), 14: () => 'save the ALU result and show it', 15: () => 'stop the clock' };
+const ORDER = [0, 1, 2, 3, 6, 8, 14, 15];
+const tbody = $('progT').querySelector('tbody');
+const edRows = [];
+for (let i = 0; i < 16; i++) {
+  const tr = document.createElement('tr');
+  const opSel = document.createElement('select'), nSel = document.createElement('select');
+  opSel.setAttribute('aria-label', 'Row ' + bits(i) + ' instruction'); nSel.setAttribute('aria-label', 'Row ' + bits(i) + ' number n');
+  opSel.innerHTML = '<option value="">—</option>' + ORDER.map(c => '<option value="' + c + '">' + OPN[c] + '</option>').join('');
+  nSel.innerHTML = Array.from({ length: 16 }, (_, v) => '<option value="' + v + '">' + v + (v >= 8 ? ' (' + (v - 16) + ')' : '') + '</option>').join('');
+  tr.innerHTML = '<td class="ra">' + bits(i) + '</td><td></td><td></td><td class="mc"></td><td class="mean"></td>';
+  tr.children[1].appendChild(opSel); tr.children[2].appendChild(nSel);
+  tbody.appendChild(tr);
+  const o = { tr, opSel, nSel, mc: tr.children[3], mean: tr.children[4] };
+  opSel.addEventListener('change', () => { if (opSel.value !== '' && !USESN[opSel.value]) nSel.value = '0'; refreshEditor(); });
+  nSel.addEventListener('change', refreshEditor);
+  edRows.push(o);
+}
+EXAMPLES.forEach(ex => {
+  const b = document.createElement('button'); b.type = 'button'; b.className = 'btn'; b.textContent = ex.label;
+  b.addEventListener('click', () => { setEditor(ex.rows.concat(new Array(16 - ex.rows.length).fill(null))); });
+  $('exs').appendChild(b);
+});
+const clr = document.createElement('button'); clr.type = 'button'; clr.className = 'btn'; clr.textContent = 'Clear';
+clr.addEventListener('click', () => setEditor(new Array(16).fill(null)));
+$('exs').appendChild(clr);
+function setEditor(rows) {
+  edRows.forEach((o, i) => { const r = rows[i]; o.opSel.value = r ? String(r[0]) : ''; o.nSel.value = r ? String(r[1]) : '0'; });
+  refreshEditor();
+}
+function readEditor() { return edRows.map(o => (o.opSel.value === '' ? null : [+o.opSel.value, USESN[o.opSel.value] ? +o.nSel.value : 0])); }
+function refreshEditor() {
+  const rows = readEditor();
+  let last = -1; rows.forEach((r, i) => { if (r) last = i; });
+  const notes = [];
+  edRows.forEach((o, i) => {
+    const r = rows[i];
+    o.nSel.disabled = !r || !USESN[r[0]];
+    o.tr.classList.toggle('empty', !r);
+    if (r) { o.mc.innerHTML = '<span class="o">' + bits(r[0]) + '</span><span class="v">' + bits(r[1]) + '</span>'; o.mean.textContent = MEAN[r[0]](r[1]); }
+    else if (i < last) { o.mc.innerHTML = '<span class="o">0000</span><span class="v">0000</span>'; o.mean.textContent = 'empty: reads as LDA 0'; }
+    else { o.mc.textContent = ''; o.mean.textContent = ''; }
+    if (!r && i < last) notes.push('Row ' + bits(i) + ' is empty. It will hold 0000 0000, which the CPU reads as LDA 0.');
+    if (r && (r[0] === 6 || r[0] === 8) && r[1] > last) notes.push(OPN[r[0]] + ' ' + r[1] + ' in row ' + bits(i) + ' jumps to row ' + bits(r[1]) + ', past the end of your program.');
+  });
+  const used = rows.slice(0, last + 1).filter(Boolean);
+  if (last < 0) notes.push('Pick at least one instruction, or load an example.');
+  else if (!used.some(r => r[0] === 15)) notes.push('There is no END. The CPU will keep going: rows after your program hold LDA 0, and after row 1111 the counter wraps to 0000. The page stops an endless run when it repeats itself, or after ' + BUILD.MAXT + ' ticks.');
+  if (last === 15) notes.push('All 16 rows are used, so Program goes off right after row 1111: one more clock tick would wrap the counter to 0000 and overwrite row 0000.');
+  $('edNotes').innerHTML = notes.map(t => '<div></div>').join('');
+  Array.from($('edNotes').children).forEach((d, i) => { d.textContent = notes[i]; });
+  $('edLoad').disabled = last < 0;
+}
+function openEditor() {
+  if ($('ed').open) return;
+  setPlaying(false);
+  setEditor(PROGRAM.edit);
+  $('edShow').checked = SHOWPROG;
+  $('ed').returnValue = '';
+  $('ed').showModal();
+}
+$('ed').addEventListener('close', () => {
+  if ($('ed').returnValue !== 'load') return;
+  SHOWPROG = $('edShow').checked; $('optProg').checked = SHOWPROG;
+  const p = fromRows(readEditor(), SHOWPROG);
+  if (!p.rows.length) return;
+  if (p.mode === 'custom') CUSTOM = readEditor();
+  PROGRAM = p; save(); rebuild();
+});
+$('bEdit').addEventListener('click', openEditor);
+
+/* ================= showcase modes ================= */
+const modeBtns = MODES.map(m => ({ id: m.id, label: m.label })).concat([{ id: 'custom', label: 'Custom ✎' }]).map(m => {
+  const b = document.createElement('button');
+  b.type = 'button'; b.setAttribute('role', 'radio'); b.dataset.mode = m.id; b.textContent = m.label;
+  b.title = m.id === 'custom' ? 'Your own program: write it row by row' : MODES.find(x => x.id === m.id).desc;
+  b.addEventListener('click', () => {
+    if (m.id === 'custom') {                  // switch to your own program and open the editor on it
+      const p = fromRows(CUSTOM, SHOWPROG);
+      if (PROGRAM.mode !== 'custom' && p.rows.length) { PROGRAM = p; save(); rebuild(); }
+      openEditor();
+      return;
+    }
+    PROGRAM = modeProgram(m.id);
+    save(); rebuild();
+  });
+  $('modes').appendChild(b);
+  return b;
+});
+$('optProg').checked = SHOWPROG;
+$('optProg').addEventListener('change', () => {
+  SHOWPROG = $('optProg').checked;
+  PROGRAM = fromRows(PROGRAM.edit, SHOWPROG);
+  save(); rebuild();
+});
+
+/* ================= build the story for the current program ================= */
+function rebuild() {
+  setPlaying(false); stopAnim();
+  RESULT = BUILD.build(PROGRAM.rows.map(([op, val]) => ({ op, val })), { showProg: PROGRAM.showProg, name: PROGRAM.name });
+  F = RESULT.F;
+  F.forEach(fr => { fr.ctx = ctxOf(fr); fr.items = schedule(fr); fr.tEnd = fr.items.reduce((m, it) => Math.max(m, it.t1), 0.45); });
+  const names = PROGRAM.rows.map(([op, val]) => BUILD.asm({ op, val }));
+  $('progSub').textContent = names.join(', ');
+  $('modeDesc').textContent = PROGRAM.desc;
+  modeBtns.forEach(b => b.setAttribute('aria-checked', String(b.dataset.mode === PROGRAM.mode)));
+  buildTimeline();
+  go(0);
+  WRAP.scrollLeft = 0;
+}
+
+rebuild();
+})();
+</script>
+</body>
+</html>
